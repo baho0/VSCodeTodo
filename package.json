@@ -38,6 +38,23 @@
           "name": "Todos"
         }
       ]
+    },
+    "commands": [
+      {
+        "command": "vscodetodo.addTodo",
+        "title": "Add Todo",
+        "category": "Todo",
+        "icon": "$(add)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "vscodetodo.addTodo",
+          "when": "view == vscodetodo.sidebar",
+          "group": "navigation"
+        }
+      ]
     }
   },
   "scripts": {

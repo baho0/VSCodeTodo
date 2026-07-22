@@ -1,0 +1,153 @@
+:root {
+  --gap: 6px;
+}
+
+body {
+  margin: 0;
+  padding: 8px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--gap);
+  margin-bottom: 10px;
+}
+
+.tab {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.tab:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.tab.active {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border-color: var(--vscode-button-background);
+}
+
+.tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.add-row {
+  display: flex;
+  gap: var(--gap);
+  margin-bottom: 10px;
+}
+
+.add-row input {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  outline: none;
+}
+
+.add-row input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.add-btn {
+  width: 28px;
+  border: none;
+  border-radius: 4px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.add-btn:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.add-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 5px 4px;
+  border-radius: 4px;
+}
+
+.todo-item:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.todo-item .check {
+  flex: none;
+  cursor: pointer;
+}
+
+.todo-item .title {
+  flex: 1;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-item.done .title {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.todo-item .meta {
+  flex: none;
+  font-size: 0.85em;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.todo-item .delete {
+  flex: none;
+  visibility: hidden;
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.todo-item:hover .delete {
+  visibility: visible;
+}
+
+.todo-item .delete:hover {
+  color: var(--vscode-errorForeground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.empty {
+  padding: 16px 8px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+  line-height: 1.5;
+}

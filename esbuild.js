@@ -23,9 +23,11 @@ const extensionConfig = {
   external: ["vscode"],
 };
 
-// Webview bundles (browser context). Entry points are added as phases land.
-/** @type {string[]} */
-const webviewEntries = [];
+// Webview bundles (browser context). Each key becomes an output file name,
+// e.g. `sidebar` -> media/webview/sidebar.js (+ sidebar.css if styles imported).
+const webviewEntries = {
+  sidebar: "webview/sidebar/main.ts",
+};
 
 const webviewConfig = {
   ...baseOptions,
@@ -37,7 +39,7 @@ const webviewConfig = {
 
 async function run() {
   const configs = [extensionConfig];
-  if (webviewEntries.length > 0) {
+  if (Object.keys(webviewEntries).length > 0) {
     configs.push(webviewConfig);
   }
 

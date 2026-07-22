@@ -1,0 +1,28 @@
+import { Scope } from "../model/types";
+
+/** Slim projection of a todo sent to the sidebar list. */
+export interface TodoView {
+  id: string;
+  title: string;
+  done: boolean;
+  imageCount: number;
+  scriptCount: number;
+}
+
+export interface SidebarState {
+  scope: Scope;
+  available: Record<Scope, boolean>;
+  todos: TodoView[];
+}
+
+/** Messages sent from the extension host to the sidebar webview. */
+export type ToSidebar = { type: "state"; state: SidebarState };
+
+/** Messages sent from the sidebar webview to the extension host. */
+export type FromSidebar =
+  | { type: "ready" }
+  | { type: "add"; title: string }
+  | { type: "toggle"; id: string }
+  | { type: "delete"; id: string }
+  | { type: "open"; id: string }
+  | { type: "switchScope"; scope: Scope };
