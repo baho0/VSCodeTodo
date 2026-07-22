@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import hljs from "highlight.js/lib/common";
 import type {
   EditorImage,
   EditorPatch,
@@ -6,6 +7,7 @@ import type {
   FromEditor,
   ToEditor,
 } from "../../src/messaging/editorProtocol";
+import type { ScriptBlock } from "../../src/model/types";
 import { getVsCodeApi } from "../vscode-api";
 import "../styles/editor.css";
 
@@ -13,9 +15,34 @@ const vscode = getVsCodeApi<FromEditor>();
 const app = document.getElementById("app") as HTMLDivElement;
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
+const LANGUAGES = [
+  "plaintext",
+  "bash",
+  "javascript",
+  "typescript",
+  "python",
+  "json",
+  "yaml",
+  "html",
+  "css",
+  "sql",
+  "go",
+  "rust",
+  "java",
+  "c",
+  "cpp",
+  "csharp",
+  "php",
+  "ruby",
+  "dockerfile",
+  "powershell",
+];
+
 let todo: EditorTodo | undefined;
 let images: EditorImage[] = [];
+let scripts: ScriptBlock[] = [];
 let galleryEl: HTMLElement | undefined;
+let scriptsEl: HTMLElement | undefined;
 
 function send(message: FromEditor): void {
   vscode.postMessage(message);
@@ -40,7 +67,146 @@ function render(): void {
   if (!todo) {
     return;
   }
-  app.append(renderHeader(todo), renderNote(todo), renderImages());
+  app.append(renderHeader(todo), renderNote(todo), renderImages(), renderScripts());
+}
+
+const pushScripts = debounce(() => patch({ scripts }), 400);
+
+function highlight(code: string, language: string): string {
+  if (language && language !== "plaintext" && hljs.getLanguage(language)) {
+    return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+  }
+  return hljs.highlightAuto(code).value;
+}
+
+function renderScripts(): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "scripts-section";
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "images-toolbar";
+  const label = document.createElement("span");
+  label.className = "section-label";
+  label.textContent = "Scripts";
+  const addBtn = document.createElement("button");
+  addBtn.className = "ghost-btn";
+  addBtn.textContent = "+ Add script";
+  addBtn.addEventListener("click", () => {
+    const script: ScriptBlock = {
+      id: crypto.randomUUID(),
+      title: "",
+      language: "bash",
+      code: "",
+    };
+    scripts.push(script);
+    scriptsEl?.append(renderScriptBlock(script));
+    pushScripts();
+  });
+  toolbar.append(label, addBtn);
+
+  scriptsEl = document.createElement("div");
+  scriptsEl.className = "scripts";
+  for (const script of scripts) {
+    scriptsEl.append(renderScriptBlock(script));
+  }
+
+  section.append(toolbar, scriptsEl);
+  return section;
+}
+
+function renderScriptBlock(script: ScriptBlock): HTMLElement {
+  const block = document.createElement("div");
+  block.className = "script-block";
+
+  const head = document.createElement("div");
+  head.className = "script-head";
+
+  const title = document.createElement("input");
+  title.type = "text";
+  title.className = "script-title";
+  title.placeholder = "Untitled script";
+  title.value = script.title;
+  title.addEventListener("input", () => {
+    script.title = title.value;
+    pushScripts();
+  });
+
+  const lang = document.createElement("select");
+  lang.className = "script-lang";
+  for (const language of LANGUAGES) {
+    const opt = document.createElement("option");
+    opt.value = language;
+    opt.textContent = language;
+    lang.append(opt);
+  }
+  lang.value = LANGUAGES.includes(script.language) ? script.language : "plaintext";
+
+  const writeBtn = document.createElement("button");
+  writeBtn.className = "seg active";
+  writeBtn.textContent = "Edit";
+  const previewBtn = document.createElement("button");
+  previewBtn.className = "seg";
+  previewBtn.textContent = "View";
+
+  const copyBtn = document.createElement("button");
+  copyBtn.className = "icon-btn";
+  copyBtn.textContent = "Copy";
+  copyBtn.title = "Copy code";
+  copyBtn.addEventListener("click", () => send({ type: "copyScript", code: script.code }));
+
+  const removeBtn = document.createElement("button");
+  removeBtn.className = "icon-btn danger";
+  removeBtn.textContent = "✕";
+  removeBtn.title = "Remove script";
+  removeBtn.addEventListener("click", () => {
+    scripts = scripts.filter((s) => s.id !== script.id);
+    block.remove();
+    pushScripts();
+  });
+
+  head.append(title, lang, writeBtn, previewBtn, copyBtn, removeBtn);
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "script-code";
+  textarea.value = script.code;
+  textarea.placeholder = "Paste or write code…";
+  textarea.spellcheck = false;
+  textarea.addEventListener("input", () => {
+    script.code = textarea.value;
+    pushScripts();
+  });
+
+  const preview = document.createElement("pre");
+  preview.className = "script-preview hljs";
+  preview.hidden = true;
+  const previewCode = document.createElement("code");
+  preview.append(previewCode);
+
+  const showWrite = (): void => {
+    writeBtn.classList.add("active");
+    previewBtn.classList.remove("active");
+    textarea.hidden = false;
+    preview.hidden = true;
+  };
+  const showPreview = (): void => {
+    previewBtn.classList.add("active");
+    writeBtn.classList.remove("active");
+    previewCode.innerHTML = highlight(script.code, script.language);
+    textarea.hidden = true;
+    preview.hidden = false;
+  };
+  writeBtn.addEventListener("click", showWrite);
+  previewBtn.addEventListener("click", showPreview);
+  lang.addEventListener("change", () => {
+    script.language = lang.value;
+    pushScripts();
+    if (!preview.hidden) {
+      previewCode.innerHTML = highlight(script.code, script.language);
+    }
+  });
+
+  block.append(head, textarea, preview);
+  return block;
 }
 
 function renderHeader(t: EditorTodo): HTMLElement {
@@ -213,6 +379,7 @@ window.addEventListener("message", (event: MessageEvent<ToEditor>) => {
   if (message.type === "load") {
     todo = message.todo;
     images = message.todo.images;
+    scripts = message.todo.scripts;
     render();
   } else if (message.type === "images") {
     images = message.images;

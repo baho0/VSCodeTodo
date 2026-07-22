@@ -163,6 +163,10 @@ class EditorPanel {
       case "openImage":
         this.openImage(message.name);
         break;
+      case "copyScript":
+        await vscode.env.clipboard.writeText(message.code);
+        void vscode.window.setStatusBarMessage("Todo: script copied", 2000);
+        break;
     }
   }
 

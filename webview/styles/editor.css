@@ -225,3 +225,157 @@ body {
 .thumb-remove:hover {
   background: var(--vscode-errorForeground);
 }
+
+/* Scripts */
+.scripts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scripts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.script-block {
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--vscode-editor-background);
+}
+
+.script-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--vscode-editorGroupHeader-tabsBackground, transparent);
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.script-title {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  outline: none;
+}
+
+.script-title:focus {
+  border-color: var(--vscode-focusBorder);
+  background: var(--vscode-input-background);
+}
+
+.script-lang {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  cursor: pointer;
+}
+
+.icon-btn {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  font-size: 0.85em;
+}
+
+.icon-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.icon-btn.danger:hover {
+  color: var(--vscode-errorForeground);
+}
+
+.script-code {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 140px;
+  resize: vertical;
+  border: none;
+  padding: 10px 12px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 13px);
+  line-height: 1.5;
+  outline: none;
+}
+
+.script-preview {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 13px);
+  line-height: 1.5;
+}
+
+/* highlight.js tokens mapped to theme-adaptive chart colors */
+.hljs-comment,
+.hljs-quote {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-meta {
+  color: var(--vscode-charts-blue);
+}
+
+.hljs-string,
+.hljs-attr,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--vscode-charts-orange);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-bullet {
+  color: var(--vscode-charts-green);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-function .hljs-title {
+  color: var(--vscode-charts-yellow);
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attribute {
+  color: var(--vscode-charts-purple);
+}
+
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-tag,
+.hljs-name {
+  color: var(--vscode-charts-red);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: bold;
+}

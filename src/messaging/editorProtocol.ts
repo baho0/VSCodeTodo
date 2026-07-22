@@ -23,6 +23,7 @@ export interface EditorPatch {
   title?: string;
   done?: boolean;
   note?: string;
+  scripts?: ScriptBlock[];
 }
 
 /** Messages sent from the extension host to the editor webview. */
@@ -37,4 +38,5 @@ export type FromEditor =
   | { type: "addImage"; dataUrl: string }
   | { type: "pickImage" }
   | { type: "removeImage"; name: string }
-  | { type: "openImage"; name: string };
+  | { type: "openImage"; name: string }
+  | { type: "copyScript"; code: string };
