@@ -1,0 +1,9 @@
+.vscode/**
+node_modules/**
+src/**
+webview/**
+esbuild.js
+tsconfig.json
+.gitignore
+**/*.map
+**/.DS_Store

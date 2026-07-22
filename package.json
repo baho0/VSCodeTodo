@@ -1,0 +1,57 @@
+{
+  "name": "vscodetodo",
+  "displayName": "VSCode Todo",
+  "description": "Todo notes with images and script blocks, right inside VSCode.",
+  "version": "0.0.1",
+  "publisher": "clonifylabs",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Notebooks",
+    "Other"
+  ],
+  "keywords": [
+    "todo",
+    "notes",
+    "tasks",
+    "checklist"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "vscodetodo",
+          "title": "Todo",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "vscodetodo": [
+        {
+          "type": "webview",
+          "id": "vscodetodo.sidebar",
+          "name": "Todos"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "node esbuild.js --production",
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.4.0"
+  }
+}
