@@ -27,4 +27,5 @@ export type FromSidebar =
   | { type: "toggle"; id: string }
   | { type: "delete"; id: string }
   | { type: "open"; id: string }
+  | { type: "reorder"; orderedIds: string[] }
   | { type: "switchScope"; scope: Scope };

@@ -82,10 +82,37 @@ body {
   cursor: default;
 }
 
+.search-row {
+  margin-bottom: 8px;
+}
+
+.search-row input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  outline: none;
+}
+
+.search-row input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
 .todo-list {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.todo-item.dragging {
+  opacity: 0.4;
+}
+
+.todo-item.drag-over {
+  box-shadow: inset 0 2px 0 0 var(--vscode-focusBorder);
 }
 
 .todo-item {

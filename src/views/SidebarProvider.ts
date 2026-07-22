@@ -83,7 +83,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         await this.store.toggleDone(this.scope, message.id);
         break;
       case "delete":
-        await this.store.remove(this.scope, message.id);
+        await this.confirmDelete(message.id);
+        break;
+      case "reorder":
+        await this.store.reorder(this.scope, message.orderedIds);
         break;
       case "switchScope":
         this.setScope(message.scope);
@@ -91,6 +94,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       case "open":
         this.openTodo(this.scope, message.id);
         break;
+    }
+  }
+
+  private async confirmDelete(id: string): Promise<void> {
+    const todo = this.store.getTodo(this.scope, id);
+    if (!todo) {
+      return;
+    }
+    const choice = await vscode.window.showWarningMessage(
+      `Delete “${todo.title}”?`,
+      { modal: true, detail: "This also removes its images and cannot be undone." },
+      "Delete"
+    );
+    if (choice === "Delete") {
+      await this.store.remove(this.scope, id);
     }
   }
 
