@@ -66,9 +66,13 @@
     "package": "vsce package"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "markdown-it": "^14.3.0"
   }
 }

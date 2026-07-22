@@ -15,7 +15,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly store: TodoStore
+    private readonly store: TodoStore,
+    private readonly openTodo: (scope: Scope, id: string) => void
   ) {
     const saved = context.workspaceState.get<Scope>(LAST_SCOPE_KEY);
     this.scope = this.pickInitialScope(saved);
@@ -87,7 +88,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         this.setScope(message.scope);
         break;
       case "open":
-        // Editor panel is wired up in a later phase.
+        this.openTodo(this.scope, message.id);
         break;
     }
   }

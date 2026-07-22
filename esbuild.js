@@ -27,6 +27,7 @@ const extensionConfig = {
 // e.g. `sidebar` -> media/webview/sidebar.js (+ sidebar.css if styles imported).
 const webviewEntries = {
   sidebar: "webview/sidebar/main.ts",
+  editor: "webview/editor/main.ts",
 };
 
 const webviewConfig = {
