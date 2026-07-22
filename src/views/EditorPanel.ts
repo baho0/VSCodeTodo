@@ -148,8 +148,15 @@ class EditorPanel {
       case "addImage": {
         const parsed = parseImageDataUrl(message.dataUrl);
         if (parsed) {
-          await this.store.addImage(this.scope, this.id, parsed.bytes, parsed.ext);
-          this.postImages();
+          const name = await this.store.addImage(
+            this.scope,
+            this.id,
+            parsed.bytes,
+            parsed.ext
+          );
+          if (name) {
+            this.postImageAdded(name, message.token);
+          }
         }
         break;
       }
@@ -202,6 +209,20 @@ class EditorPanel {
       return;
     }
     const message: ToEditor = { type: "images", images: this.resolveImages(todo.images) };
+    void this.panel.webview.postMessage(message);
+  }
+
+  private postImageAdded(name: string, token?: string): void {
+    const todo = this.store.getTodo(this.scope, this.id);
+    if (!todo) {
+      return;
+    }
+    const images = this.resolveImages(todo.images);
+    const image = images.find((img) => img.name === name);
+    if (!image) {
+      return;
+    }
+    const message: ToEditor = { type: "imageAdded", image, images, token };
     void this.panel.webview.postMessage(message);
   }
 

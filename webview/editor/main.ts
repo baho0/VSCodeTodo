@@ -15,6 +15,29 @@ const vscode = getVsCodeApi<FromEditor>();
 const app = document.getElementById("app") as HTMLDivElement;
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
+// Rewrite `attachments/<name>` image sources to their webview URI so pasted
+// images render inline in the note preview.
+const defaultImageRenderer = md.renderer.rules.image;
+md.renderer.rules.image = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  const srcIndex = token.attrIndex("src");
+  if (srcIndex >= 0 && token.attrs) {
+    const resolved = resolveImageSrc(token.attrs[srcIndex][1]);
+    if (resolved) {
+      token.attrs[srcIndex][1] = resolved;
+    }
+  }
+  return defaultImageRenderer
+    ? defaultImageRenderer(tokens, idx, options, env, self)
+    : self.renderToken(tokens, idx, options);
+};
+
+function resolveImageSrc(src: string): string | undefined {
+  const match = /(?:^|\/)attachments\/([^/?#]+)$/.exec(src);
+  const name = match ? match[1] : src;
+  return images.find((img) => img.name === name)?.src;
+}
+
 const LANGUAGES = [
   "plaintext",
   "bash",
@@ -43,6 +66,10 @@ let images: EditorImage[] = [];
 let scripts: ScriptBlock[] = [];
 let galleryEl: HTMLElement | undefined;
 let scriptsEl: HTMLElement | undefined;
+let noteTextarea: HTMLTextAreaElement | undefined;
+let notePreview: HTMLDivElement | undefined;
+/** Pending note image insertions keyed by correlation token → cursor offset. */
+const pendingNoteInserts = new Map<string, number>();
 
 function send(message: FromEditor): void {
   vscode.postMessage(message);
@@ -248,13 +275,15 @@ function renderNote(t: EditorTodo): HTMLElement {
   const textarea = document.createElement("textarea");
   textarea.className = "note-input";
   textarea.value = t.note;
-  textarea.placeholder = "Write a note in Markdown…";
+  textarea.placeholder = "Write a note in Markdown… (paste an image to embed it)";
   const pushNote = debounce(() => patch({ note: textarea.value }), 300);
   textarea.addEventListener("input", pushNote);
+  noteTextarea = textarea;
 
   const preview = document.createElement("div");
   preview.className = "note-preview markdown-body";
   preview.hidden = true;
+  notePreview = preview;
 
   const showWrite = (): void => {
     editBtn.classList.add("active");
@@ -265,15 +294,95 @@ function renderNote(t: EditorTodo): HTMLElement {
   const showPreview = (): void => {
     previewBtn.classList.add("active");
     editBtn.classList.remove("active");
-    preview.innerHTML = md.render(textarea.value || "*Nothing to preview.*");
+    renderNotePreview();
     textarea.hidden = true;
     preview.hidden = false;
   };
   editBtn.addEventListener("click", showWrite);
   previewBtn.addEventListener("click", showPreview);
 
+  // Pasting or dropping an image into the note embeds it inline and attaches it.
+  textarea.addEventListener("paste", (e) => {
+    const file = firstImageFile(e.clipboardData?.items);
+    if (!file) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    pasteImageIntoNote(file, textarea.selectionStart);
+  });
+  textarea.addEventListener("drop", (e) => {
+    const files = e.dataTransfer?.files;
+    const imageFiles = files
+      ? Array.from(files).filter((f) => f.type.startsWith("image/"))
+      : [];
+    if (imageFiles.length === 0) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const pos = textarea.selectionStart ?? textarea.value.length;
+    for (const file of imageFiles) {
+      pasteImageIntoNote(file, pos);
+    }
+  });
+
   section.append(toolbar, textarea, preview);
   return section;
+}
+
+function renderNotePreview(): void {
+  if (notePreview && noteTextarea) {
+    notePreview.innerHTML = md.render(noteTextarea.value || "*Nothing to preview.*");
+  }
+}
+
+function firstImageFile(items?: DataTransferItemList): File | undefined {
+  if (!items) {
+    return undefined;
+  }
+  for (const item of Array.from(items)) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) {
+        return file;
+      }
+    }
+  }
+  return undefined;
+}
+
+function pasteImageIntoNote(file: File, pos: number): void {
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result !== "string") {
+      return;
+    }
+    const token = crypto.randomUUID();
+    pendingNoteInserts.set(token, pos);
+    send({ type: "addImage", dataUrl: reader.result, token });
+  };
+  reader.readAsDataURL(file);
+}
+
+function insertNoteImage(name: string, pos: number): void {
+  if (!noteTextarea) {
+    return;
+  }
+  const value = noteTextarea.value;
+  const at = Math.min(Math.max(pos, 0), value.length);
+  const lead = at > 0 && value[at - 1] !== "\n" ? "\n" : "";
+  const snippet = `${lead}![](attachments/${name})\n`;
+  noteTextarea.value = value.slice(0, at) + snippet + value.slice(at);
+  const caret = at + snippet.length;
+  noteTextarea.setSelectionRange(caret, caret);
+  if (todo) {
+    todo.note = noteTextarea.value;
+  }
+  patch({ note: noteTextarea.value });
+  if (notePreview && !notePreview.hidden) {
+    renderNotePreview();
+  }
 }
 
 function renderImages(): HTMLElement {
@@ -384,6 +493,15 @@ window.addEventListener("message", (event: MessageEvent<ToEditor>) => {
   } else if (message.type === "images") {
     images = message.images;
     updateGallery();
+  } else if (message.type === "imageAdded") {
+    images = message.images;
+    updateGallery();
+    const token = message.token;
+    if (token !== undefined && pendingNoteInserts.has(token)) {
+      const pos = pendingNoteInserts.get(token)!;
+      pendingNoteInserts.delete(token);
+      insertNoteImage(message.image.name, pos);
+    }
   }
 });
 

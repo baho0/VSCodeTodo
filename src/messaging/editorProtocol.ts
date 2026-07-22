@@ -29,13 +29,14 @@ export interface EditorPatch {
 /** Messages sent from the extension host to the editor webview. */
 export type ToEditor =
   | { type: "load"; todo: EditorTodo }
-  | { type: "images"; images: EditorImage[] };
+  | { type: "images"; images: EditorImage[] }
+  | { type: "imageAdded"; image: EditorImage; images: EditorImage[]; token?: string };
 
 /** Messages sent from the editor webview to the extension host. */
 export type FromEditor =
   | { type: "ready" }
   | { type: "patch"; patch: EditorPatch }
-  | { type: "addImage"; dataUrl: string }
+  | { type: "addImage"; dataUrl: string; token?: string }
   | { type: "pickImage" }
   | { type: "removeImage"; name: string }
   | { type: "openImage"; name: string }
