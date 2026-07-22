@@ -10,12 +10,16 @@ attachments and syntax-highlighted script snippets on every task.
 - **Two scopes:** `Workspace` todos live in `.vscode/todos/` (shareable via
   git), `Global` todos live in the extension's global storage and follow you
   across projects.
-- **Full editor tab** for each todo:
-  - Markdown note with a Write/Preview toggle.
-  - **Images** — paste from the clipboard, drag & drop, or pick files. Stored
+- **Full editor tab** for each todo (opens in Preview by default):
+  - Markdown note with a Write/Preview toggle and highlighted code fences.
+  - **Images** — paste from the clipboard, drag & drop, or pick files. Pasting
+    into the note embeds the image **inline** and adds it to the gallery. Stored
     under the scope's `attachments/` folder.
   - **Script blocks** — titled, language-tagged snippets with syntax
     highlighting and one-click copy (view-only, never executed).
+  - **Embed scripts in the note** — the note toolbar's *Insert script* button
+    adds a block and drops a `{{script:<id>}}` tag at the caret; it renders
+    inline wherever it appears in the previewed note.
 
 ## Usage
 

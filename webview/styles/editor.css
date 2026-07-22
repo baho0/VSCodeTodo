@@ -57,7 +57,12 @@ body {
 
 .note-toolbar {
   display: flex;
+  align-items: center;
   gap: 2px;
+}
+
+.toolbar-right {
+  margin-left: auto;
 }
 
 .seg {
@@ -386,4 +391,27 @@ body {
 
 .hljs-strong {
   font-weight: bold;
+}
+
+/* Script embedded inline inside the note preview */
+.inline-script {
+  margin: 10px 0;
+}
+
+.inline-script-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-script-lang {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.8em;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
 }

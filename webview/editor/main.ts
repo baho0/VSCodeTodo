@@ -15,6 +15,21 @@ const vscode = getVsCodeApi<FromEditor>();
 const app = document.getElementById("app") as HTMLDivElement;
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
+// Highlight fenced code blocks inside notes with the same engine scripts use.
+md.set({
+  highlight: (str, lang) => {
+    const inner =
+      lang && hljs.getLanguage(lang)
+        ? hljs.highlight(str, { language: lang, ignoreIllegals: true }).value
+        : md.utils.escapeHtml(str);
+    return `<pre class="hljs"><code>${inner}</code></pre>`;
+  },
+});
+
+/** Matches a `{{script:<id>}}` reference embedded in a note. */
+const SCRIPT_TAG = /\{\{script:([0-9a-fA-F-]+)\}\}/;
+const SCRIPT_TAG_SPLIT = /(\{\{script:[0-9a-fA-F-]+\}\})/g;
+
 // Rewrite `attachments/<name>` image sources to their webview URI so pasted
 // images render inline in the note preview.
 const defaultImageRenderer = md.renderer.rules.image;
@@ -99,6 +114,13 @@ function render(): void {
 
 const pushScripts = debounce(() => patch({ scripts }), 400);
 
+/** Re-renders the note preview so embedded scripts reflect the latest edits. */
+function refreshNoteScripts(): void {
+  if (notePreview && !notePreview.hidden) {
+    renderNotePreview();
+  }
+}
+
 function highlight(code: string, language: string): string {
   if (language && language !== "plaintext" && hljs.getLanguage(language)) {
     return hljs.highlight(code, { language, ignoreIllegals: true }).value;
@@ -141,7 +163,7 @@ function renderScripts(): HTMLElement {
   return section;
 }
 
-function renderScriptBlock(script: ScriptBlock): HTMLElement {
+function renderScriptBlock(script: ScriptBlock, startInView = true): HTMLElement {
   const block = document.createElement("div");
   block.className = "script-block";
 
@@ -156,6 +178,7 @@ function renderScriptBlock(script: ScriptBlock): HTMLElement {
   title.addEventListener("input", () => {
     script.title = title.value;
     pushScripts();
+    refreshNoteScripts();
   });
 
   const lang = document.createElement("select");
@@ -189,6 +212,7 @@ function renderScriptBlock(script: ScriptBlock): HTMLElement {
     scripts = scripts.filter((s) => s.id !== script.id);
     block.remove();
     pushScripts();
+    refreshNoteScripts();
   });
 
   head.append(title, lang, writeBtn, previewBtn, copyBtn, removeBtn);
@@ -201,6 +225,7 @@ function renderScriptBlock(script: ScriptBlock): HTMLElement {
   textarea.addEventListener("input", () => {
     script.code = textarea.value;
     pushScripts();
+    refreshNoteScripts();
   });
 
   const preview = document.createElement("pre");
@@ -230,9 +255,15 @@ function renderScriptBlock(script: ScriptBlock): HTMLElement {
     if (!preview.hidden) {
       previewCode.innerHTML = highlight(script.code, script.language);
     }
+    refreshNoteScripts();
   });
 
   block.append(head, textarea, preview);
+  if (startInView && script.code.trim()) {
+    showPreview();
+  } else {
+    showWrite();
+  }
   return block;
 }
 
@@ -270,7 +301,13 @@ function renderNote(t: EditorTodo): HTMLElement {
   const previewBtn = document.createElement("button");
   previewBtn.textContent = "Preview";
   previewBtn.className = "seg";
-  toolbar.append(editBtn, previewBtn);
+
+  const insertScriptBtn = document.createElement("button");
+  insertScriptBtn.className = "ghost-btn toolbar-right";
+  insertScriptBtn.textContent = "</> Insert script";
+  insertScriptBtn.title = "Add a script block and embed it here";
+
+  toolbar.append(editBtn, previewBtn, insertScriptBtn);
 
   const textarea = document.createElement("textarea");
   textarea.className = "note-input";
@@ -301,6 +338,22 @@ function renderNote(t: EditorTodo): HTMLElement {
   editBtn.addEventListener("click", showWrite);
   previewBtn.addEventListener("click", showPreview);
 
+  // Insert script: create a new (editable) script block and embed a reference
+  // tag in the note at the caret. It renders inline whenever the note is previewed.
+  insertScriptBtn.addEventListener("click", () => {
+    const script: ScriptBlock = {
+      id: crypto.randomUUID(),
+      title: "",
+      language: "bash",
+      code: "",
+    };
+    scripts.push(script);
+    scriptsEl?.append(renderScriptBlock(script, false));
+    pushScripts();
+    const pos = preview.hidden ? textarea.selectionStart : textarea.value.length;
+    insertNoteSnippet(`{{script:${script.id}}}`, pos);
+  });
+
   // Pasting or dropping an image into the note embeds it inline and attaches it.
   textarea.addEventListener("paste", (e) => {
     const file = firstImageFile(e.clipboardData?.items);
@@ -328,13 +381,75 @@ function renderNote(t: EditorTodo): HTMLElement {
   });
 
   section.append(toolbar, textarea, preview);
+  // Open in preview by default when there is something to show.
+  if (t.note.trim()) {
+    showPreview();
+  } else {
+    showWrite();
+  }
   return section;
 }
 
 function renderNotePreview(): void {
-  if (notePreview && noteTextarea) {
-    notePreview.innerHTML = md.render(noteTextarea.value || "*Nothing to preview.*");
+  if (!notePreview || !noteTextarea) {
+    return;
   }
+  const text = noteTextarea.value;
+  notePreview.replaceChildren();
+  if (!text.trim()) {
+    notePreview.innerHTML = md.render("*Nothing to preview.*");
+    return;
+  }
+  // Split the note around `{{script:<id>}}` tags and render each part: markdown
+  // for text, an inline highlighted block for each referenced script.
+  for (const part of text.split(SCRIPT_TAG_SPLIT)) {
+    if (!part) {
+      continue;
+    }
+    const match = SCRIPT_TAG.exec(part);
+    if (match) {
+      const script = scripts.find((s) => s.id === match[1]);
+      if (script) {
+        notePreview.append(renderInlineScript(script));
+      }
+      continue;
+    }
+    const holder = document.createElement("div");
+    holder.innerHTML = md.render(part);
+    while (holder.firstChild) {
+      notePreview.append(holder.firstChild);
+    }
+  }
+}
+
+/** Read-only highlighted script block used inline inside the note preview. */
+function renderInlineScript(script: ScriptBlock): HTMLElement {
+  const block = document.createElement("div");
+  block.className = "script-block inline-script";
+
+  const head = document.createElement("div");
+  head.className = "script-head";
+  const title = document.createElement("span");
+  title.className = "inline-script-title";
+  title.textContent = script.title || "script";
+  const lang = document.createElement("span");
+  lang.className = "inline-script-lang";
+  lang.textContent = script.language;
+  const copyBtn = document.createElement("button");
+  copyBtn.className = "icon-btn";
+  copyBtn.textContent = "Copy";
+  copyBtn.title = "Copy code";
+  copyBtn.addEventListener("click", () => send({ type: "copyScript", code: script.code }));
+  head.append(title, lang, copyBtn);
+
+  const pre = document.createElement("pre");
+  pre.className = "script-preview hljs";
+  const code = document.createElement("code");
+  code.innerHTML = highlight(script.code, script.language);
+  pre.append(code);
+
+  block.append(head, pre);
+  return block;
 }
 
 function firstImageFile(items?: DataTransferItemList): File | undefined {
@@ -365,16 +480,17 @@ function pasteImageIntoNote(file: File, pos: number): void {
   reader.readAsDataURL(file);
 }
 
-function insertNoteImage(name: string, pos: number): void {
+/** Inserts text into the note at `pos` (own line) and syncs state + preview. */
+function insertNoteSnippet(snippet: string, pos: number): void {
   if (!noteTextarea) {
     return;
   }
   const value = noteTextarea.value;
   const at = Math.min(Math.max(pos, 0), value.length);
   const lead = at > 0 && value[at - 1] !== "\n" ? "\n" : "";
-  const snippet = `${lead}![](attachments/${name})\n`;
-  noteTextarea.value = value.slice(0, at) + snippet + value.slice(at);
-  const caret = at + snippet.length;
+  const full = `${lead}${snippet}\n`;
+  noteTextarea.value = value.slice(0, at) + full + value.slice(at);
+  const caret = at + full.length;
   noteTextarea.setSelectionRange(caret, caret);
   if (todo) {
     todo.note = noteTextarea.value;
@@ -383,6 +499,10 @@ function insertNoteImage(name: string, pos: number): void {
   if (notePreview && !notePreview.hidden) {
     renderNotePreview();
   }
+}
+
+function insertNoteImage(name: string, pos: number): void {
+  insertNoteSnippet(`![](attachments/${name})`, pos);
 }
 
 function renderImages(): HTMLElement {

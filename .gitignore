@@ -3,3 +3,12 @@ dist/
 media/webview/
 *.vsix
 .DS_Store
+
+# VSCode: ignore everything except shared dev config
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+# Todo extension workspace data
+.vscode/todos/
