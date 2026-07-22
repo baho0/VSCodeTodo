@@ -109,6 +109,14 @@ function renderItem(todo: TodoView): HTMLElement {
   checkbox.className = "check";
   checkbox.addEventListener("change", () => post({ type: "toggle", id: todo.id }));
 
+  let thumb: HTMLImageElement | undefined;
+  if (todo.thumb) {
+    thumb = document.createElement("img");
+    thumb.className = "thumb";
+    thumb.src = todo.thumb;
+    thumb.addEventListener("click", () => post({ type: "open", id: todo.id }));
+  }
+
   const title = document.createElement("span");
   title.className = "title";
   title.textContent = todo.title;
@@ -132,7 +140,11 @@ function renderItem(todo: TodoView): HTMLElement {
   del.title = "Delete";
   del.addEventListener("click", () => post({ type: "delete", id: todo.id }));
 
-  li.append(checkbox, title, meta, del);
+  if (thumb) {
+    li.append(checkbox, thumb, title, meta, del);
+  } else {
+    li.append(checkbox, title, meta, del);
+  }
   return li;
 }
 

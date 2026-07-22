@@ -26,9 +26,15 @@ export interface EditorPatch {
 }
 
 /** Messages sent from the extension host to the editor webview. */
-export type ToEditor = { type: "load"; todo: EditorTodo };
+export type ToEditor =
+  | { type: "load"; todo: EditorTodo }
+  | { type: "images"; images: EditorImage[] };
 
 /** Messages sent from the editor webview to the extension host. */
 export type FromEditor =
   | { type: "ready" }
-  | { type: "patch"; patch: EditorPatch };
+  | { type: "patch"; patch: EditorPatch }
+  | { type: "addImage"; dataUrl: string }
+  | { type: "pickImage" }
+  | { type: "removeImage"; name: string }
+  | { type: "openImage"; name: string };

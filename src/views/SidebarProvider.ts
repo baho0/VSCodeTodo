@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { Scope } from "../model/types";
 import { FromSidebar, SidebarState, ToSidebar, TodoView } from "../messaging/protocol";
 import { TodoStore } from "../storage/TodoStore";
+import { getAttachmentsDir, getScopeRoot } from "../storage/paths";
 import { getNonce } from "../util/nonce";
 
 const LAST_SCOPE_KEY = "vscodetodo.lastScope";
@@ -41,7 +42,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const webview = webviewView.webview;
     webview.options = {
       enableScripts: true,
-      localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "media")],
+      localResourceRoots: this.resourceRoots(),
     };
     webview.html = this.getHtml(webview);
 
@@ -102,6 +103,26 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.postState();
   }
 
+  private resourceRoots(): vscode.Uri[] {
+    const roots = [vscode.Uri.joinPath(this.context.extensionUri, "media")];
+    for (const scope of ["workspace", "global"] as Scope[]) {
+      const scopeRoot = getScopeRoot(this.context, scope);
+      if (scopeRoot) {
+        roots.push(getAttachmentsDir(scopeRoot));
+      }
+    }
+    return roots;
+  }
+
+  private thumbUri(name: string): string | undefined {
+    const scopeRoot = getScopeRoot(this.context, this.scope);
+    if (!scopeRoot || !this.view) {
+      return undefined;
+    }
+    const uri = vscode.Uri.joinPath(getAttachmentsDir(scopeRoot), name);
+    return this.view.webview.asWebviewUri(uri).toString();
+  }
+
   private postState(): void {
     if (!this.view) {
       return;
@@ -112,6 +133,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       done: t.done,
       imageCount: t.images.length,
       scriptCount: t.scripts.length,
+      thumb: t.images.length > 0 ? this.thumbUri(t.images[0]) : undefined,
     }));
     const state: SidebarState = {
       scope: this.scope,

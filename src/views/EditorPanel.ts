@@ -9,6 +9,37 @@ function panelKey(scope: Scope, id: string): string {
   return `${scope}:${id}`;
 }
 
+/** Normalises an image mime subtype to a file extension. */
+function extFromMime(subtype: string): string {
+  const s = subtype.toLowerCase();
+  if (s === "jpeg") {
+    return "jpg";
+  }
+  if (s === "svg+xml") {
+    return "svg";
+  }
+  return s;
+}
+
+function extFromPath(path: string): string | undefined {
+  const match = /\.([a-zA-Z0-9]+)$/.exec(path);
+  return match ? match[1].toLowerCase() : undefined;
+}
+
+/** Decodes a `data:image/...;base64,...` URL into raw bytes and an extension. */
+function parseImageDataUrl(
+  dataUrl: string
+): { bytes: Uint8Array; ext: string } | undefined {
+  const match = /^data:image\/([a-zA-Z0-9.+-]+);base64,(.*)$/.exec(dataUrl);
+  if (!match) {
+    return undefined;
+  }
+  return {
+    bytes: new Uint8Array(Buffer.from(match[2], "base64")),
+    ext: extFromMime(match[1]),
+  };
+}
+
 /** Creates, reuses and tracks editor panels — one per open todo. */
 export class EditorPanelManager {
   private readonly panels = new Map<string, EditorPanel>();
@@ -114,7 +145,60 @@ class EditorPanel {
         }
         break;
       }
+      case "addImage": {
+        const parsed = parseImageDataUrl(message.dataUrl);
+        if (parsed) {
+          await this.store.addImage(this.scope, this.id, parsed.bytes, parsed.ext);
+          this.postImages();
+        }
+        break;
+      }
+      case "pickImage":
+        await this.pickImage();
+        break;
+      case "removeImage":
+        await this.store.removeImage(this.scope, this.id, message.name);
+        this.postImages();
+        break;
+      case "openImage":
+        this.openImage(message.name);
+        break;
     }
+  }
+
+  private async pickImage(): Promise<void> {
+    const picks = await vscode.window.showOpenDialog({
+      canSelectMany: true,
+      openLabel: "Attach",
+      filters: { Images: ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"] },
+    });
+    if (!picks) {
+      return;
+    }
+    for (const uri of picks) {
+      const bytes = await vscode.workspace.fs.readFile(uri);
+      const ext = extFromPath(uri.path) ?? "png";
+      await this.store.addImage(this.scope, this.id, bytes, ext);
+    }
+    this.postImages();
+  }
+
+  private openImage(name: string): void {
+    const scopeRoot = getScopeRoot(this.context, this.scope);
+    if (!scopeRoot) {
+      return;
+    }
+    const uri = vscode.Uri.joinPath(getAttachmentsDir(scopeRoot), name);
+    void vscode.commands.executeCommand("vscode.open", uri);
+  }
+
+  private postImages(): void {
+    const todo = this.store.getTodo(this.scope, this.id);
+    if (!todo) {
+      return;
+    }
+    const message: ToEditor = { type: "images", images: this.resolveImages(todo.images) };
+    void this.panel.webview.postMessage(message);
   }
 
   private postLoad(): void {

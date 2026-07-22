@@ -105,6 +105,15 @@ body {
   cursor: pointer;
 }
 
+.todo-item .thumb {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
 .todo-item .title {
   flex: 1;
   cursor: pointer;

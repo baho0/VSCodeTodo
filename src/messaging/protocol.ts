@@ -7,6 +7,8 @@ export interface TodoView {
   done: boolean;
   imageCount: number;
   scriptCount: number;
+  /** Webview URI of the first attached image, if any. */
+  thumb?: string;
 }
 
 export interface SidebarState {

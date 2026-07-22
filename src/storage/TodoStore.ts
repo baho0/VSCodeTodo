@@ -9,7 +9,7 @@ import {
   TodoFile,
   TodoPatch,
 } from "../model/types";
-import { getDataFileUri, getScopeRoot } from "./paths";
+import { getAttachmentsDir, getDataFileUri, getScopeRoot } from "./paths";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -110,12 +110,66 @@ export class TodoStore {
 
   async remove(scope: Scope, id: string): Promise<void> {
     const list = this.cache.get(scope) ?? [];
+    const removed = list.find((t) => t.id === id);
     const next = list.filter((t) => t.id !== id);
     if (next.length === list.length) {
       return;
     }
     this.cache.set(scope, next);
     await this.persist(scope);
+    if (removed) {
+      await this.deleteImageFiles(scope, removed.images);
+    }
+  }
+
+  /** Imports raw image bytes into the scope and attaches them to a todo. */
+  async addImage(
+    scope: Scope,
+    todoId: string,
+    bytes: Uint8Array,
+    ext: string
+  ): Promise<string | undefined> {
+    const todo = this.getTodo(scope, todoId);
+    const root = getScopeRoot(this.context, scope);
+    if (!todo || !root) {
+      return undefined;
+    }
+    const dir = getAttachmentsDir(root);
+    await vscode.workspace.fs.createDirectory(dir);
+    const name = `${randomUUID()}.${ext}`;
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(dir, name), bytes);
+    todo.images.push(name);
+    todo.updatedAt = Date.now();
+    await this.persist(scope);
+    return name;
+  }
+
+  async removeImage(scope: Scope, todoId: string, name: string): Promise<void> {
+    const todo = this.getTodo(scope, todoId);
+    if (!todo || !todo.images.includes(name)) {
+      return;
+    }
+    todo.images = todo.images.filter((n) => n !== name);
+    todo.updatedAt = Date.now();
+    await this.persist(scope);
+    await this.deleteImageFiles(scope, [name]);
+  }
+
+  private async deleteImageFiles(scope: Scope, names: string[]): Promise<void> {
+    const root = getScopeRoot(this.context, scope);
+    if (!root || names.length === 0) {
+      return;
+    }
+    const dir = getAttachmentsDir(root);
+    await Promise.all(
+      names.map(async (name) => {
+        try {
+          await vscode.workspace.fs.delete(vscode.Uri.joinPath(dir, name));
+        } catch {
+          // File already gone — nothing to clean up.
+        }
+      })
+    );
   }
 
   /** Reassigns `order` to match the given id sequence. Unknown ids are ignored. */
