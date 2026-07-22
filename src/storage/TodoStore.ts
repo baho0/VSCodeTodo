@@ -1,0 +1,152 @@
+import * as vscode from "vscode";
+import { randomUUID } from "crypto";
+import {
+  DATA_VERSION,
+  NewTodoInput,
+  Scope,
+  SCOPES,
+  Todo,
+  TodoFile,
+  TodoPatch,
+} from "../model/types";
+import { getDataFileUri, getScopeRoot } from "./paths";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/**
+ * Owns all todo data for both scopes: loads from disk, keeps an in-memory
+ * cache, persists changes and notifies listeners. All mutating methods persist
+ * before resolving, so the on-disk file is always consistent with the cache.
+ */
+export class TodoStore {
+  private readonly cache = new Map<Scope, Todo[]>();
+  private readonly _onDidChange = new vscode.EventEmitter<Scope>();
+
+  /** Fires with the scope whose todos changed. */
+  readonly onDidChange = this._onDidChange.event;
+
+  constructor(private readonly context: vscode.ExtensionContext) {}
+
+  /** True when this scope has a place to store data (a folder is open). */
+  isAvailable(scope: Scope): boolean {
+    return getScopeRoot(this.context, scope) !== undefined;
+  }
+
+  /** Loads every available scope from disk into the cache. */
+  async init(): Promise<void> {
+    await Promise.all(SCOPES.map((scope) => this.load(scope)));
+  }
+
+  private async load(scope: Scope): Promise<void> {
+    const root = getScopeRoot(this.context, scope);
+    if (!root) {
+      this.cache.set(scope, []);
+      return;
+    }
+    try {
+      const bytes = await vscode.workspace.fs.readFile(getDataFileUri(root));
+      const parsed = JSON.parse(decoder.decode(bytes)) as TodoFile;
+      this.cache.set(scope, Array.isArray(parsed.todos) ? parsed.todos : []);
+    } catch (err) {
+      if (err instanceof vscode.FileSystemError && err.code === "FileNotFound") {
+        this.cache.set(scope, []);
+      } else {
+        console.error(`[vscodetodo] failed to load ${scope} todos`, err);
+        this.cache.set(scope, []);
+      }
+    }
+  }
+
+  /** Todos for a scope, sorted by manual order then creation time. */
+  getTodos(scope: Scope): Todo[] {
+    const list = this.cache.get(scope) ?? [];
+    return [...list].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+  }
+
+  getTodo(scope: Scope, id: string): Todo | undefined {
+    return this.cache.get(scope)?.find((t) => t.id === id);
+  }
+
+  async add(scope: Scope, input: NewTodoInput): Promise<Todo> {
+    const list = this.cache.get(scope) ?? [];
+    const now = Date.now();
+    const todo: Todo = {
+      id: randomUUID(),
+      title: input.title.trim() || "Untitled",
+      done: false,
+      note: input.note ?? "",
+      images: [],
+      scripts: [],
+      order: list.length,
+      createdAt: now,
+      updatedAt: now,
+    };
+    list.push(todo);
+    this.cache.set(scope, list);
+    await this.persist(scope);
+    return todo;
+  }
+
+  async update(scope: Scope, id: string, patch: TodoPatch): Promise<Todo | undefined> {
+    const todo = this.getTodo(scope, id);
+    if (!todo) {
+      return undefined;
+    }
+    Object.assign(todo, patch, { updatedAt: Date.now() });
+    await this.persist(scope);
+    return todo;
+  }
+
+  async toggleDone(scope: Scope, id: string): Promise<void> {
+    const todo = this.getTodo(scope, id);
+    if (!todo) {
+      return;
+    }
+    todo.done = !todo.done;
+    todo.updatedAt = Date.now();
+    await this.persist(scope);
+  }
+
+  async remove(scope: Scope, id: string): Promise<void> {
+    const list = this.cache.get(scope) ?? [];
+    const next = list.filter((t) => t.id !== id);
+    if (next.length === list.length) {
+      return;
+    }
+    this.cache.set(scope, next);
+    await this.persist(scope);
+  }
+
+  /** Reassigns `order` to match the given id sequence. Unknown ids are ignored. */
+  async reorder(scope: Scope, orderedIds: string[]): Promise<void> {
+    const list = this.cache.get(scope) ?? [];
+    const position = new Map(orderedIds.map((id, index) => [id, index]));
+    for (const todo of list) {
+      const pos = position.get(todo.id);
+      if (pos !== undefined) {
+        todo.order = pos;
+      }
+    }
+    await this.persist(scope);
+  }
+
+  private async persist(scope: Scope): Promise<void> {
+    const root = getScopeRoot(this.context, scope);
+    if (!root) {
+      return;
+    }
+    await vscode.workspace.fs.createDirectory(root);
+    const payload: TodoFile = {
+      version: DATA_VERSION,
+      todos: this.cache.get(scope) ?? [],
+    };
+    const bytes = encoder.encode(JSON.stringify(payload, null, 2));
+    await vscode.workspace.fs.writeFile(getDataFileUri(root), bytes);
+    this._onDidChange.fire(scope);
+  }
+
+  dispose(): void {
+    this._onDidChange.dispose();
+  }
+}

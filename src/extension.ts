@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { TodoStore } from "./storage/TodoStore";
 
 /**
  * Placeholder sidebar view for the scaffold phase. It is replaced by the real
@@ -31,7 +32,11 @@ class PlaceholderSidebarProvider implements vscode.WebviewViewProvider {
   }
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const store = new TodoStore(context);
+  context.subscriptions.push(store);
+  await store.init();
+
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       PlaceholderSidebarProvider.viewType,
