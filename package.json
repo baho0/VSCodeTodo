@@ -45,16 +45,66 @@
         "title": "Add Todo",
         "category": "Todo",
         "icon": "$(add)"
+      },
+      {
+        "command": "vscodetodo.syncIssues",
+        "title": "Sync GitHub Issues",
+        "category": "Todo",
+        "icon": "$(github)"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "vscodetodo.syncIssues",
+          "when": "view == vscodetodo.sidebar",
+          "group": "navigation"
+        },
         {
           "command": "vscodetodo.addTodo",
           "when": "view == vscodetodo.sidebar",
           "group": "navigation"
         }
       ]
+    },
+    "configuration": {
+      "title": "VSCode Todo",
+      "properties": {
+        "vscodetodo.issues.autoSync": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically import open GitHub issues of the workspace repository as workspace todos."
+        },
+        "vscodetodo.issues.syncIntervalMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "description": "How often (in minutes) to sync issues when auto sync is enabled."
+        },
+        "vscodetodo.issues.repository": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "GitHub repository as `owner/repo`. Leave empty to detect it from the workspace's git remote (`origin` first)."
+        },
+        "vscodetodo.issues.assignedToMeOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only import issues assigned to the signed-in GitHub user."
+        },
+        "vscodetodo.issues.labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Only import issues that have all of these labels."
+        },
+        "vscodetodo.issues.closeCompleted": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mark imported todos as done when their GitHub issue is closed."
+        }
+      }
     }
   },
   "scripts": {
