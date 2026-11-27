@@ -94,6 +94,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       case "open":
         this.openTodo(this.scope, message.id);
         break;
+      case "openUrl":
+        if (/^https:\/\/github\.com\//.test(message.url)) {
+          void vscode.env.openExternal(vscode.Uri.parse(message.url));
+        }
+        break;
     }
   }
 
@@ -151,6 +156,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       done: t.done,
       imageCount: t.images.length,
       scriptCount: t.scripts.length,
+      issueNumber: t.source?.number,
+      issueUrl: t.source?.url,
       thumb: t.images.length > 0 ? this.thumbUri(t.images[0]) : undefined,
     }));
     const state: SidebarState = {

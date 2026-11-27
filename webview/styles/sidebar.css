@@ -154,6 +154,21 @@ body {
   opacity: 0.6;
 }
 
+.todo-item .issue {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 0.8em;
+  line-height: 1.6;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  cursor: pointer;
+}
+
+.todo-item .issue:hover {
+  text-decoration: underline;
+}
+
 .todo-item .meta {
   flex: none;
   font-size: 0.85em;

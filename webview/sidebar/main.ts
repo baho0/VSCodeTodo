@@ -114,7 +114,11 @@ function visibleTodos(s: SidebarState): TodoView[] {
   if (!searchTerm) {
     return s.todos;
   }
-  return s.todos.filter((t) => t.title.toLowerCase().includes(searchTerm));
+  return s.todos.filter(
+    (t) =>
+      t.title.toLowerCase().includes(searchTerm) ||
+      (t.issueNumber !== undefined && `#${t.issueNumber}`.includes(searchTerm))
+  );
 }
 
 function renderList(): void {
@@ -165,6 +169,18 @@ function renderItem(todo: TodoView, reorderable: boolean): HTMLElement {
     thumb.addEventListener("click", () => post({ type: "open", id: todo.id }));
   }
 
+  let issue: HTMLElement | undefined;
+  if (todo.issueNumber !== undefined) {
+    issue = document.createElement("span");
+    issue.className = "issue";
+    issue.textContent = `#${todo.issueNumber}`;
+    issue.title = "Open issue on GitHub";
+    const url = todo.issueUrl;
+    if (url) {
+      issue.addEventListener("click", () => post({ type: "openUrl", url }));
+    }
+  }
+
   const title = document.createElement("span");
   title.className = "title";
   title.textContent = todo.title;
@@ -192,9 +208,14 @@ function renderItem(todo: TodoView, reorderable: boolean): HTMLElement {
     enableDrag(li, todo.id);
   }
 
-  const children = thumb
-    ? [checkbox, thumb, title, meta, del]
-    : [checkbox, title, meta, del];
+  const children: HTMLElement[] = [checkbox];
+  if (thumb) {
+    children.push(thumb);
+  }
+  if (issue) {
+    children.push(issue);
+  }
+  children.push(title, meta, del);
   li.append(...children);
   return li;
 }

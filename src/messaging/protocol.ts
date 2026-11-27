@@ -7,6 +7,9 @@ export interface TodoView {
   done: boolean;
   imageCount: number;
   scriptCount: number;
+  /** Linked GitHub issue number, if imported from one. */
+  issueNumber?: number;
+  issueUrl?: string;
   /** Webview URI of the first attached image, if any. */
   thumb?: string;
 }
@@ -27,5 +30,6 @@ export type FromSidebar =
   | { type: "toggle"; id: string }
   | { type: "delete"; id: string }
   | { type: "open"; id: string }
+  | { type: "openUrl"; url: string }
   | { type: "reorder"; orderedIds: string[] }
   | { type: "switchScope"; scope: Scope };
