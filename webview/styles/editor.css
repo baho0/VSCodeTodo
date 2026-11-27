@@ -551,3 +551,67 @@ body {
 .comment-body {
   padding: 8px 12px;
 }
+
+/* Comment box for the linked issue and sub-issues */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composer-input {
+  min-height: 70px;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;
+}
+
+.composer-input:focus {
+  border-color: var(--vscode-focusBorder);
+}
+
+.composer-actions,
+.sub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.composer-status {
+  flex: 1;
+}
+
+.composer-status.error {
+  color: var(--vscode-errorForeground);
+}
+
+.primary-btn {
+  padding: 4px 14px;
+  border: none;
+  border-radius: 4px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+  font-size: 0.9em;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.primary-btn:disabled,
+.ghost-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.issue-section .ghost-btn:disabled:hover {
+  background: transparent;
+}

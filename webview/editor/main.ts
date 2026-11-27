@@ -90,6 +90,15 @@ let scripts: ScriptBlock[] = [];
 let issue: IssueMirror | undefined;
 let issueImages: EditorImage[] = [];
 let issueEl: HTMLElement | undefined;
+let doneCheckbox: HTMLInputElement | undefined;
+/** Unsent comment text per issue number; survives re-renders from syncs. */
+const drafts = new Map<number, string>();
+/** Issue numbers with a GitHub request in flight. */
+const pendingIssues = new Set<number>();
+/** Last error per issue number, shown under its composer. */
+const issueErrors = new Map<number, string>();
+/** Sub-issues whose comment box the user opened. */
+const openComposers = new Set<number>();
 let galleryEl: HTMLElement | undefined;
 let scriptsEl: HTMLElement | undefined;
 let noteTextarea: HTMLTextAreaElement | undefined;
@@ -126,16 +135,33 @@ function render(): void {
 
 /** Swaps in a freshly synced issue section without touching the note. */
 function updateIssue(): void {
+  // Keep the caret in a comment box the user is typing in.
+  const active = document.activeElement;
+  const focused =
+    active instanceof HTMLTextAreaElement && active.dataset.issue
+      ? { issue: active.dataset.issue, start: active.selectionStart, end: active.selectionEnd }
+      : undefined;
   const next = renderIssue();
   issueEl?.replaceWith(next);
   issueEl = next;
+  if (focused) {
+    const box = next.querySelector<HTMLTextAreaElement>(
+      `textarea[data-issue="${focused.issue}"]`
+    );
+    box?.focus();
+    box?.setSelectionRange(focused.start, focused.end);
+  }
+}
+
+function parentState(): "open" | "closed" {
+  return issue?.state ?? "open";
 }
 
 function renderIssue(): HTMLElement {
   const section = document.createElement("section");
   section.className = "issue-section";
   const source = todo?.source;
-  if (!source || !issue || (issue.comments.length === 0 && issue.subIssues.length === 0)) {
+  if (!source) {
     section.hidden = true;
     return section;
   }
@@ -149,26 +175,114 @@ function renderIssue(): HTMLElement {
   link.className = "hint";
   link.href = source.url;
   link.textContent = `#${source.number} on GitHub \u2197`;
+  const pill = document.createElement("span");
+  pill.className = `state-pill ${parentState()}`;
+  pill.textContent = parentState() === "open" ? "Open" : "Closed";
   const synced = document.createElement("span");
   synced.className = "hint toolbar-right";
-  synced.textContent = `synced ${formatDate(new Date(issue.syncedAt).toISOString())}`;
-  head.append(label, link, synced);
+  synced.textContent = issue?.syncedAt
+    ? `synced ${formatDate(new Date(issue.syncedAt).toISOString())}`
+    : "";
+  head.append(label, pill, link, synced);
   section.append(head);
 
-  if (issue.subIssues.length > 0) {
+  if (issue && issue.subIssues.length > 0) {
     const closed = issue.subIssues.filter((s) => s.state === "closed").length;
     section.append(
       subheading("Sub-issues", `${closed} of ${issue.subIssues.length} closed`),
       ...issue.subIssues.map(renderSubIssue)
     );
   }
-  if (issue.comments.length > 0) {
-    section.append(
-      subheading("Comments", String(issue.comments.length)),
-      ...issue.comments.map(renderComment)
-    );
-  }
+  const comments = issue?.comments ?? [];
+  section.append(
+    subheading("Comments", comments.length > 0 ? String(comments.length) : "none yet"),
+    ...comments.map(renderComment),
+    renderComposer(source.number, parentState(), "issue")
+  );
   return section;
+}
+
+/**
+ * Comment box with Comment and Close/Reopen buttons, like the one on GitHub.
+ * With text in the box, closing or reopening posts the comment first.
+ */
+function renderComposer(number: number, state: "open" | "closed", noun: string): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "composer";
+  const pending = pendingIssues.has(number);
+
+  const input = document.createElement("textarea");
+  input.className = "composer-input";
+  input.dataset.issue = String(number);
+  input.placeholder = `Comment on #${number} in Markdown… (Ctrl+Enter to send)`;
+  input.value = drafts.get(number) ?? "";
+  input.disabled = pending;
+
+  const actions = document.createElement("div");
+  actions.className = "composer-actions";
+  const status = document.createElement("span");
+  status.className = "hint composer-status";
+  const error = issueErrors.get(number);
+  status.textContent = pending ? "Sending to GitHub…" : (error ?? "");
+  status.classList.toggle("error", !pending && !!error);
+
+  const stateBtn = document.createElement("button");
+  stateBtn.className = "ghost-btn";
+  const commentBtn = document.createElement("button");
+  commentBtn.className = "primary-btn";
+  commentBtn.textContent = "Comment";
+
+  const sync = (): void => {
+    const hasText = input.value.trim().length > 0;
+    const verb = state === "open" ? "Close" : "Reopen";
+    stateBtn.textContent = hasText ? `${verb} with comment` : `${verb} ${noun}`;
+    commentBtn.disabled = pending || !hasText;
+    stateBtn.disabled = pending;
+  };
+  sync();
+
+  input.addEventListener("input", () => {
+    drafts.set(number, input.value);
+    sync();
+  });
+  const startRequest = (): void => {
+    pendingIssues.add(number);
+    issueErrors.delete(number);
+    updateIssue();
+  };
+  const submitComment = (): void => {
+    const body = input.value.trim();
+    if (!body || pendingIssues.has(number)) {
+      return;
+    }
+    startRequest();
+    send({ type: "issueComment", number, body });
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      submitComment();
+    }
+  });
+  commentBtn.addEventListener("click", submitComment);
+  stateBtn.addEventListener("click", () => {
+    if (pendingIssues.has(number)) {
+      return;
+    }
+    const comment = input.value.trim() || undefined;
+    startRequest();
+    send({
+      type: "issueState",
+      number,
+      state: state === "open" ? "closed" : "open",
+      reason: state === "open" ? "completed" : undefined,
+      comment,
+    });
+  });
+
+  actions.append(status, stateBtn, commentBtn);
+  box.append(input, actions);
+  return box;
 }
 
 function subheading(text: string, detail: string): HTMLElement {
@@ -213,12 +327,48 @@ function renderSubIssue(sub: IssueThread): HTMLElement {
   body.innerHTML = md.render(sub.body || "_No description._");
 
   details.append(summary, body);
-  if (sub.comments.length > 0) {
-    const list = document.createElement("div");
-    list.className = "sub-comments";
-    list.append(...sub.comments.map(renderComment));
-    details.append(list);
+  const list = document.createElement("div");
+  list.className = "sub-comments";
+  list.append(...sub.comments.map(renderComment));
+
+  const showComposer =
+    openComposers.has(sub.number) ||
+    pendingIssues.has(sub.number) ||
+    issueErrors.has(sub.number) ||
+    !!drafts.get(sub.number);
+  if (showComposer) {
+    list.append(renderComposer(sub.number, sub.state, "sub-issue"));
+  } else {
+    const actions = document.createElement("div");
+    actions.className = "sub-actions";
+    const reply = document.createElement("button");
+    reply.className = "ghost-btn";
+    reply.textContent = "Comment";
+    reply.addEventListener("click", () => {
+      openComposers.add(sub.number);
+      updateIssue();
+      issueEl
+        ?.querySelector<HTMLTextAreaElement>(`textarea[data-issue="${sub.number}"]`)
+        ?.focus();
+    });
+    const toggle = document.createElement("button");
+    toggle.className = "ghost-btn";
+    toggle.textContent = sub.state === "open" ? "Close sub-issue" : "Reopen sub-issue";
+    toggle.addEventListener("click", () => {
+      pendingIssues.add(sub.number);
+      issueErrors.delete(sub.number);
+      updateIssue();
+      send({
+        type: "issueState",
+        number: sub.number,
+        state: sub.state === "open" ? "closed" : "open",
+        reason: sub.state === "open" ? "completed" : undefined,
+      });
+    });
+    actions.append(reply, toggle);
+    list.append(actions);
   }
+  details.append(list);
   return details;
 }
 
@@ -411,6 +561,7 @@ function renderHeader(t: EditorTodo): HTMLElement {
   done.className = "done-check";
   done.checked = t.done;
   done.addEventListener("change", () => patch({ done: done.checked }));
+  doneCheckbox = done;
 
   const title = document.createElement("input");
   title.type = "text";
@@ -752,6 +903,25 @@ window.addEventListener("message", (event: MessageEvent<ToEditor>) => {
     issueImages = message.issueImages;
     if (todo) {
       todo.issue = message.issue;
+    }
+    updateIssue();
+  } else if (message.type === "done") {
+    if (todo) {
+      todo.done = message.done;
+    }
+    if (doneCheckbox) {
+      doneCheckbox.checked = message.done;
+    }
+  } else if (message.type === "issueActionResult") {
+    pendingIssues.delete(message.number);
+    if (message.ok || message.commentPosted) {
+      drafts.delete(message.number);
+      openComposers.delete(message.number);
+    }
+    if (message.ok) {
+      issueErrors.delete(message.number);
+    } else {
+      issueErrors.set(message.number, message.error ?? "Something went wrong.");
     }
     updateIssue();
   } else if (message.type === "images") {
