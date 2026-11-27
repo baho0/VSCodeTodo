@@ -69,23 +69,54 @@ export class TodoStore {
   }
 
   async add(scope: Scope, input: NewTodoInput): Promise<Todo> {
+    const [todo] = await this.addMany(scope, [input]);
+    return todo;
+  }
+
+  /** Adds several todos with a single write (used by bulk imports). */
+  async addMany(scope: Scope, inputs: NewTodoInput[]): Promise<Todo[]> {
+    if (inputs.length === 0) {
+      return [];
+    }
     const list = this.cache.get(scope) ?? [];
     const now = Date.now();
-    const todo: Todo = {
-      id: randomUUID(),
-      title: input.title.trim() || "Untitled",
-      done: false,
-      note: input.note ?? "",
-      images: [],
-      scripts: [],
-      order: list.length,
-      createdAt: now,
-      updatedAt: now,
-    };
-    list.push(todo);
+    const nextOrder = list.reduce((max, t) => Math.max(max, t.order + 1), 0);
+    const created = inputs.map(
+      (input, index): Todo => ({
+        id: randomUUID(),
+        title: input.title.trim() || "Untitled",
+        done: false,
+        note: input.note ?? "",
+        images: [],
+        scripts: [],
+        ...(input.source ? { source: input.source } : {}),
+        order: nextOrder + index,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    list.push(...created);
     this.cache.set(scope, list);
     await this.persist(scope);
-    return todo;
+    return created;
+  }
+
+  /** Marks several todos done with a single write. Returns how many changed. */
+  async markDone(scope: Scope, ids: string[]): Promise<number> {
+    const wanted = new Set(ids);
+    const now = Date.now();
+    let changed = 0;
+    for (const todo of this.cache.get(scope) ?? []) {
+      if (wanted.has(todo.id) && !todo.done) {
+        todo.done = true;
+        todo.updatedAt = now;
+        changed++;
+      }
+    }
+    if (changed > 0) {
+      await this.persist(scope);
+    }
+    return changed;
   }
 
   async update(scope: Scope, id: string, patch: TodoPatch): Promise<Todo | undefined> {

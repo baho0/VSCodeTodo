@@ -12,6 +12,20 @@ export interface ScriptBlock {
   code: string;
 }
 
+/** Remote item a todo was imported from (e.g. a GitHub issue). */
+export interface IssueSource {
+  kind: "github-issue";
+  /** "owner/repo" */
+  repo: string;
+  number: number;
+  url: string;
+}
+
+/** Stable key for deduplicating imported issues. */
+export function issueKey(source: Pick<IssueSource, "repo" | "number">): string {
+  return `${source.repo.toLowerCase()}#${source.number}`;
+}
+
 /** A single todo item with rich content. */
 export interface Todo {
   id: string;
@@ -22,6 +36,8 @@ export interface Todo {
   /** Image file names relative to the scope's attachments directory. */
   images: string[];
   scripts: ScriptBlock[];
+  /** Set when the todo was imported from an issue tracker. */
+  source?: IssueSource;
   /** Manual sort position; lower comes first. */
   order: number;
   createdAt: number;
@@ -40,6 +56,7 @@ export const DATA_VERSION = 1;
 export interface NewTodoInput {
   title: string;
   note?: string;
+  source?: IssueSource;
 }
 
 /** Fields that may be patched on an existing todo. */
