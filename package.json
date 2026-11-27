@@ -5,6 +5,14 @@
   "version": "0.0.1",
   "publisher": "clonifylabs",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/baho0/VSCodeTodo.git"
+  },
+  "homepage": "https://github.com/baho0/VSCodeTodo#readme",
+  "bugs": {
+    "url": "https://github.com/baho0/VSCodeTodo/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
