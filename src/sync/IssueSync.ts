@@ -2,7 +2,13 @@ import * as vscode from "vscode";
 import { issueKey, IssueSource, NewTodoInput, Todo } from "../model/types";
 import { TodoStore } from "../storage/TodoStore";
 import {
+  hasRemoteGitHubImages,
+  localizeImages,
+  LocalizeDeps,
+} from "./issueImages";
+import {
   detectGitHubRepo,
+  downloadImage,
   getGitHubSession,
   GitHubClient,
   GitHubError,
@@ -44,6 +50,8 @@ export class IssueSync implements vscode.Disposable {
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
   private readonly disposables: vscode.Disposable[] = [];
+  /** Todos whose images could not be fetched this session (avoid retry loops). */
+  private readonly imageFailures = new Set<string>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -175,10 +183,12 @@ export class IssueSync implements vscode.Disposable {
       const key = issueKey({ repo: slug, number: issue.number });
       return !linked.has(key) && !imported.has(key);
     });
-    const added = await this.store.addMany(
-      "workspace",
-      fresh.map((issue) => toTodoInput(slug, issue))
-    );
+    const images = this.imageDeps(session?.accessToken);
+    const inputs: NewTodoInput[] = [];
+    for (const issue of fresh) {
+      inputs.push(await toTodoInput(slug, issue, images));
+    }
+    const added = await this.store.addMany("workspace", inputs);
     for (const issue of fresh) {
       imported.add(issueKey({ repo: slug, number: issue.number }));
     }
@@ -187,7 +197,35 @@ export class IssueSync implements vscode.Disposable {
     }
     await this.context.workspaceState.update(IMPORTED_KEY, [...imported]);
 
-    // 2. Complete todos whose issue has been closed.
+    // 2. Download images still referenced by URL in earlier imports.
+    const htmlByNumber = new Map(issues.map((i) => [i.number, i.body_html]));
+    let localized = 0;
+    for (const todo of linked.values()) {
+      if (
+        todo.source!.repo.toLowerCase() !== slug.toLowerCase() ||
+        this.imageFailures.has(todo.id) ||
+        !hasRemoteGitHubImages(todo.note)
+      ) {
+        continue;
+      }
+      const result = await localizeImages(
+        todo.note,
+        htmlByNumber.get(todo.source!.number),
+        images
+      );
+      const current = this.store.getTodo("workspace", todo.id);
+      if (result.images.length === 0 || !current) {
+        this.imageFailures.add(todo.id);
+        continue;
+      }
+      await this.store.update("workspace", todo.id, {
+        note: result.body,
+        images: [...current.images, ...result.images],
+      });
+      localized++;
+    }
+
+    // 3. Complete todos whose issue has been closed.
     let closed = 0;
     if (settings.closeCompleted) {
       const openNumbers = new Set(issues.map((i) => i.number));
@@ -222,6 +260,9 @@ export class IssueSync implements vscode.Disposable {
     if (closed > 0) {
       parts.push(`${closed} closed issue${closed === 1 ? "" : "s"} marked done`);
     }
+    if (localized > 0) {
+      parts.push(`images downloaded for ${localized} todo${localized === 1 ? "" : "s"}`);
+    }
     const summary = parts.length > 0 ? `${slug}: ${parts.join(", ")}.` : `${slug}: up to date.`;
     this.log.appendLine(`[sync] ${summary}`);
     if (interactive || added.length > 0) {
@@ -250,6 +291,15 @@ export class IssueSync implements vscode.Disposable {
     });
   }
 
+  private imageDeps(token: string | undefined): LocalizeDeps {
+    return {
+      download: (url) => downloadImage(url, token),
+      save: (bytes, ext) => this.store.saveAttachment("workspace", bytes, ext),
+      onError: (url, err) =>
+        this.log.appendLine(`[sync] image download failed (${url.split("?")[0]}): ${String(err)}`),
+    };
+  }
+
   dispose(): void {
     if (this.timer) {
       clearInterval(this.timer);
@@ -258,7 +308,11 @@ export class IssueSync implements vscode.Disposable {
   }
 }
 
-function toTodoInput(repo: string, issue: GitHubIssue): NewTodoInput {
+async function toTodoInput(
+  repo: string,
+  issue: GitHubIssue,
+  imageDeps: LocalizeDeps
+): Promise<NewTodoInput> {
   const source: IssueSource = {
     kind: "github-issue",
     repo,
@@ -272,10 +326,15 @@ function toTodoInput(repo: string, issue: GitHubIssue): NewTodoInput {
     `[#${issue.number} on GitHub](${issue.html_url})`,
     ...(labels.length > 0 ? [`Labels: ${labels.map((l) => `\`${l}\``).join(" ")}`] : []),
   ].join(" · ");
-  const body = (issue.body ?? "").trim();
+  const { body, images } = await localizeImages(
+    (issue.body ?? "").trim(),
+    issue.body_html,
+    imageDeps
+  );
   return {
     title: issue.title,
     note: body ? `${body}\n\n---\n${footer}` : footer,
+    images,
     source,
   };
 }
