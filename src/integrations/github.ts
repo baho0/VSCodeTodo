@@ -22,8 +22,25 @@ export interface GitHubIssue {
   html_url: string;
   state: "open" | "closed";
   labels: Array<{ name: string } | string>;
+  user?: { login: string } | null;
+  updated_at: string;
+  /** Number of comments. */
+  comments: number;
+  /** Present on parents: how many sub-issues exist and are closed. */
+  sub_issues_summary?: { total: number; completed: number };
+  /** Present on sub-issues: API URL of the parent issue. */
+  parent_issue_url?: string | null;
   /** Present only when the "issue" is actually a pull request. */
   pull_request?: unknown;
+}
+
+export interface GitHubComment {
+  id: number;
+  body: string | null;
+  body_html?: string;
+  html_url: string;
+  created_at: string;
+  user?: { login: string } | null;
 }
 
 export class GitHubError extends Error {
@@ -139,15 +156,35 @@ export class GitHubClient {
     if (options.labels && options.labels.length > 0) {
       params.set("labels", options.labels.join(","));
     }
-    let url: string | undefined =
-      `${API}/repos/${repo.owner}/${repo.name}/issues?${params}`;
-    const issues: GitHubIssue[] = [];
+    const issues = await this.paginate<GitHubIssue>(
+      `${API}/repos/${repo.owner}/${repo.name}/issues?${params}`
+    );
+    return issues.filter((issue) => !issue.pull_request);
+  }
+
+  /** All comments of an issue, oldest first. */
+  listComments(repo: RepoRef, number: number): Promise<GitHubComment[]> {
+    return this.paginate<GitHubComment>(
+      `${API}/repos/${repo.owner}/${repo.name}/issues/${number}/comments?per_page=100`
+    );
+  }
+
+  /** Direct sub-issues of an issue, in their GitHub order. */
+  listSubIssues(repo: RepoRef, number: number): Promise<GitHubIssue[]> {
+    return this.paginate<GitHubIssue>(
+      `${API}/repos/${repo.owner}/${repo.name}/issues/${number}/sub_issues?per_page=100`
+    );
+  }
+
+  private async paginate<T>(firstUrl: string): Promise<T[]> {
+    const items: T[] = [];
+    let url: string | undefined = firstUrl;
     for (let page = 0; url && page < MAX_PAGES; page++) {
       const res = await this.request(url);
-      issues.push(...((await res.json()) as GitHubIssue[]));
+      items.push(...((await res.json()) as T[]));
       url = nextLink(res.headers.get("link"));
     }
-    return issues.filter((issue) => !issue.pull_request);
+    return items;
   }
 
   async getIssue(repo: RepoRef, number: number): Promise<GitHubIssue> {
@@ -158,12 +195,90 @@ export class GitHubClient {
   }
 }
 
+/** Parses the issue number from an API issue URL if it belongs to `repo`. */
+export function issueNumberInRepo(
+  apiUrl: string | null | undefined,
+  repo: RepoRef
+): number | undefined {
+  const m = apiUrl?.match(/\/repos\/([^/]+)\/([^/]+)\/issues\/(\d+)$/);
+  if (!m || `${m[1]}/${m[2]}`.toLowerCase() !== repoSlug(repo).toLowerCase()) {
+    return undefined;
+  }
+  return Number(m[3]);
+}
+
 export interface DownloadedImage {
   bytes: Uint8Array;
   contentType: string;
 }
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+
+const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif",
+};
+
+/**
+ * Recognizes links to a file stored in a repository, which only the Contents
+ * API serves for private repos:
+ * - https://github.com/<owner>/<repo>/blob/<ref>/<path>?raw=true
+ * - https://github.com/<owner>/<repo>/raw/<ref>/<path>
+ * - https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>
+ * `ref` is taken as a single path segment (a SHA, tag or simple branch name).
+ */
+function repoFileRef(
+  url: URL
+): { owner: string; repo: string; ref: string; path: string } | undefined {
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (url.hostname === "github.com" && parts.length >= 5 && /^(blob|raw)$/.test(parts[2])) {
+    const [owner, repo, , ref, ...path] = parts;
+    return { owner, repo, ref, path: path.join("/") };
+  }
+  if (url.hostname === "raw.githubusercontent.com" && parts.length >= 4) {
+    const [owner, repo, ref, ...path] = parts;
+    return { owner, repo, ref, path: path.join("/") };
+  }
+  return undefined;
+}
+
+async function downloadRepoFile(
+  file: { owner: string; repo: string; ref: string; path: string },
+  token: string
+): Promise<DownloadedImage | undefined> {
+  const ext = file.path.split(".").pop()?.toLowerCase() ?? "";
+  const contentType = IMAGE_TYPES[ext];
+  if (!contentType) {
+    return undefined;
+  }
+  const encodedPath = file.path.split("/").map(encodeURIComponent).join("/");
+  const res = await fetch(
+    `${API}/repos/${file.owner}/${file.repo}/contents/${encodedPath}?ref=${encodeURIComponent(file.ref)}`,
+    {
+      headers: {
+        Accept: "application/vnd.github.raw",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "vscodetodo",
+      },
+    }
+  );
+  if (!res.ok) {
+    return undefined;
+  }
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
+    return undefined;
+  }
+  return { bytes: new Uint8Array(buffer), contentType };
+}
 
 /**
  * Downloads an image. Requests to github.com (e.g. `user-attachments` URLs of
@@ -182,6 +297,14 @@ export async function downloadImage(
   }
   if (target.protocol !== "https:") {
     return undefined;
+  }
+  const repoFile = token ? repoFileRef(target) : undefined;
+  if (repoFile && token) {
+    const file = await downloadRepoFile(repoFile, token);
+    if (file) {
+      return file;
+    }
+    // Fall through: public files also download directly.
   }
   let res: Response;
   if (target.hostname === "github.com" && token) {
