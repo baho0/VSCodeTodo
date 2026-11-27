@@ -68,6 +68,11 @@ export function signedUrlsByAsset(bodyHtml: string | undefined): Map<string, str
   return map;
 }
 
+/** Stable cache key for a remote image: its asset UUID when it has one. */
+export function imageKey(url: string): string {
+  return url.match(UUID)?.[0].toLowerCase() ?? url;
+}
+
 export interface LocalizeDeps {
   /** Downloads one image; returns undefined on failure. */
   download(url: string): Promise<{ bytes: Uint8Array; contentType: string } | undefined>;
@@ -75,12 +80,19 @@ export interface LocalizeDeps {
   save(bytes: Uint8Array, ext: string): Promise<string | undefined>;
   /** Optional sink for per-image failures. */
   onError?(url: string, err: unknown): void;
+  /**
+   * Already-downloaded images (key from `imageKey` → attachment name). Hits
+   * are reused instead of downloaded again; new downloads are added to it.
+   */
+  cache?: Map<string, string>;
 }
 
 export interface LocalizeResult {
   body: string;
   /** Newly stored attachment names, in body order. */
   images: string[];
+  /** Every image key this body now points at locally (cached or new). */
+  usedKeys: string[];
 }
 
 /**
@@ -97,18 +109,30 @@ export async function localizeImages(
   const signed = signedUrlsByAsset(bodyHtml);
   const byUrl = new Map<string, string | undefined>();
   const images: string[] = [];
+  const usedKeys = new Set<string>();
   let result = body;
 
   for (const ref of findImageRefs(body)) {
     if (!byUrl.has(ref.url)) {
-      byUrl.set(ref.url, await fetchOne(ref.url, signed, deps, images));
+      const key = imageKey(ref.url);
+      let local = deps.cache?.get(key);
+      if (!local) {
+        local = await fetchOne(ref.url, signed, deps, images);
+        if (local) {
+          deps.cache?.set(key, local);
+        }
+      }
+      if (local) {
+        usedKeys.add(key);
+      }
+      byUrl.set(ref.url, local);
     }
     const local = byUrl.get(ref.url);
     const alt = ref.alt.replace(/[[\]\r\n]/g, " ").trim();
     const replacement = local ? `![${alt}](attachments/${local})` : `![${alt}](${ref.url})`;
     result = result.replace(ref.match, () => replacement);
   }
-  return { body: result, images };
+  return { body: result, images, usedKeys: [...usedKeys] };
 }
 
 async function fetchOne(
