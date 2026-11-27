@@ -26,6 +26,42 @@ export function issueKey(source: Pick<IssueSource, "repo" | "number">): string {
   return `${source.repo.toLowerCase()}#${source.number}`;
 }
 
+/** A comment on a GitHub issue (body is Markdown with localized images). */
+export interface IssueComment {
+  id: number;
+  author: string;
+  /** ISO timestamp. */
+  createdAt: string;
+  url: string;
+  body: string;
+}
+
+/** A sub-issue shown as its own part inside the parent's todo. */
+export interface IssueThread {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  url: string;
+  author: string;
+  body: string;
+  comments: IssueComment[];
+}
+
+/**
+ * Read-only mirror of an issue's discussion, refreshed on every sync where the
+ * issue changed. Kept apart from the user's own note so syncing never
+ * overwrites what the user wrote.
+ */
+export interface IssueMirror {
+  comments: IssueComment[];
+  subIssues: IssueThread[];
+  /** Change marker of the remote issue; the mirror is rebuilt when it differs. */
+  fingerprint: string;
+  syncedAt: number;
+  /** Remote image key (asset id or URL) → attachment file name. */
+  assets: Record<string, string>;
+}
+
 /** A single todo item with rich content. */
 export interface Todo {
   id: string;
@@ -38,6 +74,8 @@ export interface Todo {
   scripts: ScriptBlock[];
   /** Set when the todo was imported from an issue tracker. */
   source?: IssueSource;
+  /** Comments and sub-issues of the linked issue (read-only, synced). */
+  issue?: IssueMirror;
   /** Manual sort position; lower comes first. */
   order: number;
   createdAt: number;
@@ -63,5 +101,5 @@ export interface NewTodoInput {
 
 /** Fields that may be patched on an existing todo. */
 export type TodoPatch = Partial<
-  Pick<Todo, "title" | "done" | "note" | "images" | "scripts">
+  Pick<Todo, "title" | "done" | "note" | "images" | "scripts" | "issue">
 >;

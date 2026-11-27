@@ -149,7 +149,10 @@ export class TodoStore {
     this.cache.set(scope, next);
     await this.persist(scope);
     if (removed) {
-      await this.deleteImageFiles(scope, removed.images);
+      await this.deleteImageFiles(scope, [
+        ...removed.images,
+        ...Object.values(removed.issue?.assets ?? {}),
+      ]);
     }
   }
 
@@ -204,6 +207,11 @@ export class TodoStore {
     todo.updatedAt = Date.now();
     await this.persist(scope);
     await this.deleteImageFiles(scope, [name]);
+  }
+
+  /** Deletes attachment files that are no longer referenced. */
+  async deleteAttachments(scope: Scope, names: string[]): Promise<void> {
+    await this.deleteImageFiles(scope, names);
   }
 
   private async deleteImageFiles(scope: Scope, names: string[]): Promise<void> {
