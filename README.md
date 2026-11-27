@@ -25,8 +25,8 @@ snippets, and your repository's GitHub issues, all in one list in the sidebar.
 - Add todos from the input box, the **+** button or the
   *Todo: Add Todo* command.
 - Check off, delete, filter and **drag to reorder**.
-- Thumbnails and counters show which todos have images 📷 or
-  scripts 📄.
+- Thumbnails and counters show which todos have images 📷, scripts 📄,
+  issue comments 💬 or sub-issue progress ☑.
 - Todos imported from GitHub show their issue number. Click the
   `#142` badge to open the issue in your browser.
 - Two lists, switched with the tabs at the top:
@@ -59,6 +59,14 @@ Open issues of the workspace's GitHub repository are imported automatically.
 Each one becomes a todo with the issue body as its note. **Images in the issue
 are downloaded**, even from private repositories, so they show up inline and
 in the gallery. When the issue is closed on GitHub, its todo is checked off.
+
+Below your note, a read-only **From GitHub** section shows the issue's
+**comments** and **sub-issues**, and it stays up to date with every sync. Each
+sub-issue is its own collapsible part with its state, description and
+comments. Sub-issues don't get separate todos of their own.
+
+![The From GitHub section: three sub-issues with their state and comments, followed by the issue's comments with an image](docs/images/discussion.png)
+
 See [GitHub issue sync](#github-issue-sync) for details.
 
 ## Installation
@@ -125,10 +133,17 @@ To update later, pull the latest changes and run the last two commands again.
     and the note is the issue body followed by a link back to GitHub and its
     labels. Pull requests are skipped.
   - Images in the issue body are downloaded into `attachments/` and embedded
-    in the note.
+    in the note. This covers files uploaded to the issue and image files
+    stored in the repository.
+  - **Comments and sub-issues** (with their own comments) are refreshed for
+    every open issue that changed since the last sync. An issue whose parent
+    is also synced shows up inside the parent's todo instead of as a separate
+    todo. Images in comments are downloaded too. Images that were already
+    downloaded are reused, not fetched again.
   - Todos whose issue has been closed are checked off.
-- **Your edits are kept**: imported todos are never overwritten. If you delete
-  an imported todo, it is remembered and not imported again.
+- **Your edits are kept**: the note is yours and is never overwritten after
+  the import. Only the read-only *From GitHub* section is refreshed. If you
+  delete an imported todo, it is remembered and not imported again.
 - **Logs**: see *Output → VSCode Todo*.
 
 ## Settings
