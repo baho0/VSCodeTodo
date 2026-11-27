@@ -122,7 +122,10 @@ export async function getGitHubSession(
 export class GitHubClient {
   constructor(private readonly token?: string) {}
 
-  private async request(url: string): Promise<Response> {
+  private async request(
+    url: string,
+    init: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {}
+  ): Promise<Response> {
     const headers: Record<string, string> = {
       Accept: "application/vnd.github.full+json",
       "X-GitHub-Api-Version": "2022-11-28",
@@ -131,7 +134,14 @@ export class GitHubClient {
     if (this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
-    const res = await fetch(url, { headers });
+    if (init.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    const res = await fetch(url, {
+      method: init.method ?? "GET",
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
     if (!res.ok) {
       let detail = res.statusText;
       try {
@@ -174,6 +184,33 @@ export class GitHubClient {
     return this.paginate<GitHubIssue>(
       `${API}/repos/${repo.owner}/${repo.name}/issues/${number}/sub_issues?per_page=100`
     );
+  }
+
+  /** Posts a new comment on an issue and returns it. */
+  async createComment(repo: RepoRef, number: number, body: string): Promise<GitHubComment> {
+    const res = await this.request(
+      `${API}/repos/${repo.owner}/${repo.name}/issues/${number}/comments`,
+      { method: "POST", body: { body } }
+    );
+    return (await res.json()) as GitHubComment;
+  }
+
+  /** Closes (as completed / not planned) or reopens an issue. */
+  async setIssueState(
+    repo: RepoRef,
+    number: number,
+    state: "open" | "closed",
+    reason?: "completed" | "not_planned"
+  ): Promise<GitHubIssue> {
+    const body: Record<string, string> = { state };
+    if (state === "closed") {
+      body.state_reason = reason ?? "completed";
+    }
+    const res = await this.request(
+      `${API}/repos/${repo.owner}/${repo.name}/issues/${number}`,
+      { method: "PATCH", body }
+    );
+    return (await res.json()) as GitHubIssue;
   }
 
   private async paginate<T>(firstUrl: string): Promise<T[]> {
