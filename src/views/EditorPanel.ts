@@ -74,6 +74,8 @@ class EditorPanel {
   private selfEditing = false;
   /** Note text the webview currently holds, to detect external rewrites. */
   private lastNote?: string;
+  /** `syncedAt` of the issue mirror the webview currently shows. */
+  private lastIssueSync?: number;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -118,6 +120,8 @@ class EditorPanel {
         // so a later save from this panel does not overwrite it.
         if (current.note !== this.lastNote) {
           this.postLoad();
+        } else if (current.issue?.syncedAt !== this.lastIssueSync) {
+          this.postIssue(current);
         }
       },
       undefined,
@@ -243,6 +247,7 @@ class EditorPanel {
       return;
     }
     this.lastNote = todo.note;
+    this.lastIssueSync = todo.issue?.syncedAt;
     const message: ToEditor = { type: "load", todo: this.toEditorTodo(todo) };
     void this.panel.webview.postMessage(message);
   }
@@ -256,7 +261,21 @@ class EditorPanel {
       note: todo.note,
       images: this.resolveImages(todo.images),
       scripts: todo.scripts,
+      source: todo.source,
+      issue: todo.issue,
+      issueImages: this.resolveImages(Object.values(todo.issue?.assets ?? {})),
     };
+  }
+
+  /** Updates only the issue section, leaving the note being edited alone. */
+  private postIssue(todo: Todo): void {
+    this.lastIssueSync = todo.issue?.syncedAt;
+    const message: ToEditor = {
+      type: "issue",
+      issue: todo.issue,
+      issueImages: this.resolveImages(Object.values(todo.issue?.assets ?? {})),
+    };
+    void this.panel.webview.postMessage(message);
   }
 
   private resolveImages(names: string[]): EditorImage[] {

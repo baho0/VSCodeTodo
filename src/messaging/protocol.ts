@@ -10,6 +10,10 @@ export interface TodoView {
   /** Linked GitHub issue number, if imported from one. */
   issueNumber?: number;
   issueUrl?: string;
+  /** Comments on the linked issue (from the last sync). */
+  commentCount?: number;
+  /** Sub-issue progress of the linked issue. */
+  subIssues?: { done: number; total: number };
   /** Webview URI of the first attached image, if any. */
   thumb?: string;
 }

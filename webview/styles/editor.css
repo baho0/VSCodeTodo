@@ -415,3 +415,139 @@ body {
   background: var(--vscode-badge-background);
   color: var(--vscode-badge-foreground);
 }
+
+/* GitHub issue mirror: sub-issues and comments (read-only) */
+.issue-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.issue-section[hidden] {
+  display: none;
+}
+
+.issue-section a {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+.issue-section a:hover {
+  text-decoration: underline;
+}
+
+.issue-subheading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+
+.sub-issue {
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.sub-issue > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  background: var(--vscode-editorGroupHeader-tabsBackground);
+  list-style: none;
+}
+
+.sub-issue > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sub-issue > summary::before {
+  content: "\25B8";
+  flex: none;
+  width: 10px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.sub-issue[open] > summary::before {
+  content: "\25BE";
+}
+
+.sub-issue.closed .sub-title {
+  color: var(--vscode-descriptionForeground);
+}
+
+.state-pill {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1.7;
+  color: #fff;
+}
+
+.state-pill.open {
+  background: #238636;
+}
+
+.state-pill.closed {
+  background: #8957e5;
+}
+
+.sub-number {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+}
+
+.sub-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.sub-link {
+  flex: none;
+  padding: 0 4px;
+}
+
+.sub-body {
+  padding: 10px 12px;
+}
+
+.sub-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.comment {
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 0.9em;
+  background: var(--vscode-editorGroupHeader-tabsBackground);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.comment-head a {
+  color: var(--vscode-descriptionForeground);
+}
+
+.comment-body {
+  padding: 8px 12px;
+}

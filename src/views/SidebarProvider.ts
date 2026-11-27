@@ -158,6 +158,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       scriptCount: t.scripts.length,
       issueNumber: t.source?.number,
       issueUrl: t.source?.url,
+      commentCount: t.issue?.comments.length,
+      subIssues:
+        t.issue && t.issue.subIssues.length > 0
+          ? {
+              done: t.issue.subIssues.filter((s) => s.state === "closed").length,
+              total: t.issue.subIssues.length,
+            }
+          : undefined,
       thumb: t.images.length > 0 ? this.thumbUri(t.images[0]) : undefined,
     }));
     const state: SidebarState = {

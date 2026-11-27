@@ -196,6 +196,12 @@ function renderItem(todo: TodoView, reorderable: boolean): HTMLElement {
   if (todo.scriptCount > 0) {
     badges.push(`\u{1F4C4} ${todo.scriptCount}`);
   }
+  if (todo.subIssues) {
+    badges.push(`\u2611 ${todo.subIssues.done}/${todo.subIssues.total}`);
+  }
+  if (todo.commentCount) {
+    badges.push(`\u{1F4AC} ${todo.commentCount}`);
+  }
   meta.textContent = badges.join("  ");
 
   const del = document.createElement("button");

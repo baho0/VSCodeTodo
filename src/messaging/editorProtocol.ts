@@ -1,4 +1,4 @@
-import { ScriptBlock, Scope } from "../model/types";
+import { IssueMirror, IssueSource, ScriptBlock, Scope } from "../model/types";
 
 /** The todo data handed to an editor webview. */
 export interface EditorTodo {
@@ -10,6 +10,11 @@ export interface EditorTodo {
   /** Webview-safe URIs for attached images (resolved by the host). */
   images: EditorImage[];
   scripts: ScriptBlock[];
+  /** Linked GitHub issue, if the todo was imported from one. */
+  source?: IssueSource;
+  issue?: IssueMirror;
+  /** Webview URIs for images referenced by the issue mirror. */
+  issueImages: EditorImage[];
 }
 
 export interface EditorImage {
@@ -30,7 +35,8 @@ export interface EditorPatch {
 export type ToEditor =
   | { type: "load"; todo: EditorTodo }
   | { type: "images"; images: EditorImage[] }
-  | { type: "imageAdded"; image: EditorImage; images: EditorImage[]; token?: string };
+  | { type: "imageAdded"; image: EditorImage; images: EditorImage[]; token?: string }
+  | { type: "issue"; issue?: IssueMirror; issueImages: EditorImage[] };
 
 /** Messages sent from the editor webview to the extension host. */
 export type FromEditor =

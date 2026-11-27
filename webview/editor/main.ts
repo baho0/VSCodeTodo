@@ -7,7 +7,12 @@ import type {
   FromEditor,
   ToEditor,
 } from "../../src/messaging/editorProtocol";
-import type { ScriptBlock } from "../../src/model/types";
+import type {
+  IssueComment,
+  IssueMirror,
+  IssueThread,
+  ScriptBlock,
+} from "../../src/model/types";
 import { getVsCodeApi } from "../vscode-api";
 import "../styles/editor.css";
 
@@ -50,7 +55,10 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
 function resolveImageSrc(src: string): string | undefined {
   const match = /(?:^|\/)attachments\/([^/?#]+)$/.exec(src);
   const name = match ? match[1] : src;
-  return images.find((img) => img.name === name)?.src;
+  return (
+    images.find((img) => img.name === name)?.src ??
+    issueImages.find((img) => img.name === name)?.src
+  );
 }
 
 const LANGUAGES = [
@@ -79,6 +87,9 @@ const LANGUAGES = [
 let todo: EditorTodo | undefined;
 let images: EditorImage[] = [];
 let scripts: ScriptBlock[] = [];
+let issue: IssueMirror | undefined;
+let issueImages: EditorImage[] = [];
+let issueEl: HTMLElement | undefined;
 let galleryEl: HTMLElement | undefined;
 let scriptsEl: HTMLElement | undefined;
 let noteTextarea: HTMLTextAreaElement | undefined;
@@ -109,7 +120,131 @@ function render(): void {
   if (!todo) {
     return;
   }
-  app.append(renderHeader(todo), renderNote(todo), renderImages(), renderScripts());
+  issueEl = renderIssue();
+  app.append(renderHeader(todo), renderNote(todo), issueEl, renderImages(), renderScripts());
+}
+
+/** Swaps in a freshly synced issue section without touching the note. */
+function updateIssue(): void {
+  const next = renderIssue();
+  issueEl?.replaceWith(next);
+  issueEl = next;
+}
+
+function renderIssue(): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "issue-section";
+  const source = todo?.source;
+  if (!source || !issue || (issue.comments.length === 0 && issue.subIssues.length === 0)) {
+    section.hidden = true;
+    return section;
+  }
+
+  const head = document.createElement("div");
+  head.className = "images-toolbar";
+  const label = document.createElement("span");
+  label.className = "section-label";
+  label.textContent = "From GitHub";
+  const link = document.createElement("a");
+  link.className = "hint";
+  link.href = source.url;
+  link.textContent = `#${source.number} on GitHub \u2197`;
+  const synced = document.createElement("span");
+  synced.className = "hint toolbar-right";
+  synced.textContent = `synced ${formatDate(new Date(issue.syncedAt).toISOString())}`;
+  head.append(label, link, synced);
+  section.append(head);
+
+  if (issue.subIssues.length > 0) {
+    const closed = issue.subIssues.filter((s) => s.state === "closed").length;
+    section.append(
+      subheading("Sub-issues", `${closed} of ${issue.subIssues.length} closed`),
+      ...issue.subIssues.map(renderSubIssue)
+    );
+  }
+  if (issue.comments.length > 0) {
+    section.append(
+      subheading("Comments", String(issue.comments.length)),
+      ...issue.comments.map(renderComment)
+    );
+  }
+  return section;
+}
+
+function subheading(text: string, detail: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "issue-subheading";
+  const title = document.createElement("span");
+  title.textContent = text;
+  const count = document.createElement("span");
+  count.className = "hint";
+  count.textContent = detail;
+  el.append(title, count);
+  return el;
+}
+
+function renderSubIssue(sub: IssueThread): HTMLElement {
+  const details = document.createElement("details");
+  details.className = `sub-issue ${sub.state}`;
+  details.open = sub.state === "open";
+
+  const summary = document.createElement("summary");
+  const dot = document.createElement("span");
+  dot.className = `state-pill ${sub.state}`;
+  dot.textContent = sub.state === "open" ? "Open" : "Closed";
+  const number = document.createElement("span");
+  number.className = "sub-number";
+  number.textContent = `#${sub.number}`;
+  const title = document.createElement("span");
+  title.className = "sub-title";
+  title.textContent = sub.title;
+  const meta = document.createElement("span");
+  meta.className = "hint";
+  meta.textContent = sub.comments.length > 0 ? `\u{1F4AC} ${sub.comments.length}` : "";
+  const open = document.createElement("a");
+  open.className = "sub-link";
+  open.href = sub.url;
+  open.title = "Open on GitHub";
+  open.textContent = "\u2197";
+  summary.append(dot, number, title, meta, open);
+
+  const body = document.createElement("div");
+  body.className = "sub-body markdown-body";
+  body.innerHTML = md.render(sub.body || "_No description._");
+
+  details.append(summary, body);
+  if (sub.comments.length > 0) {
+    const list = document.createElement("div");
+    list.className = "sub-comments";
+    list.append(...sub.comments.map(renderComment));
+    details.append(list);
+  }
+  return details;
+}
+
+function renderComment(comment: IssueComment): HTMLElement {
+  const card = document.createElement("div");
+  card.className = "comment";
+  const head = document.createElement("div");
+  head.className = "comment-head";
+  const author = document.createElement("strong");
+  author.textContent = `@${comment.author}`;
+  const when = document.createElement("a");
+  when.href = comment.url;
+  when.textContent = formatDate(comment.createdAt);
+  head.append(author, when);
+  const body = document.createElement("div");
+  body.className = "comment-body markdown-body";
+  body.innerHTML = md.render(comment.body || "_No content._");
+  card.append(head, body);
+  return card;
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 const pushScripts = debounce(() => patch({ scripts }), 400);
@@ -609,7 +744,16 @@ window.addEventListener("message", (event: MessageEvent<ToEditor>) => {
     todo = message.todo;
     images = message.todo.images;
     scripts = message.todo.scripts;
+    issue = message.todo.issue;
+    issueImages = message.todo.issueImages ?? [];
     render();
+  } else if (message.type === "issue") {
+    issue = message.issue;
+    issueImages = message.issueImages;
+    if (todo) {
+      todo.issue = message.issue;
+    }
+    updateIssue();
   } else if (message.type === "images") {
     images = message.images;
     updateGallery();
