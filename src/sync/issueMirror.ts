@@ -107,7 +107,14 @@ export async function buildIssueMirror(
     const staleAssets = Object.values(previous?.assets ?? {}).filter((n) => !kept.has(n));
 
     return {
-      mirror: { comments, subIssues, fingerprint, syncedAt: Date.now(), assets },
+      mirror: {
+        state: issue.state,
+        comments,
+        subIssues,
+        fingerprint,
+        syncedAt: Date.now(),
+        assets,
+      },
       staleAssets,
     };
   }

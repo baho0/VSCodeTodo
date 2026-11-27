@@ -53,6 +53,8 @@ export interface IssueThread {
  * overwrites what the user wrote.
  */
 export interface IssueMirror {
+  /** State of the issue itself as last seen (older mirrors may lack it). */
+  state?: "open" | "closed";
   comments: IssueComment[];
   subIssues: IssueThread[];
   /** Change marker of the remote issue; the mirror is rebuilt when it differs. */
