@@ -65,6 +65,13 @@ Below your note, a read-only **From GitHub** section shows the issue's
 sub-issue is its own collapsible part with its state, description and
 comments. Sub-issues don't get separate todos of their own.
 
+You can also **reply and close issues without leaving VS Code**. Write a
+comment and press **Comment** (or `Ctrl+Enter`). Use **Close issue** /
+**Reopen issue**, which becomes *Close with comment* once you have typed
+something. Each sub-issue has its own **Comment** and **Close sub-issue**
+buttons. Closing the issue checks off its todo, and reopening it unchecks the
+todo.
+
 ![The From GitHub section: three sub-issues with their state and comments, followed by the issue's comments with an image](docs/images/discussion.png)
 
 See [GitHub issue sync](#github-issue-sync) for details.
@@ -141,6 +148,10 @@ To update later, pull the latest changes and run the last two commands again.
     todo. Images in comments are downloaded too. Images that were already
     downloaded are reused, not fetched again.
   - Todos whose issue has been closed are checked off.
+- **Writing back**: comments and close/reopen actions are sent as your
+  signed-in GitHub account, so that account needs write access to the
+  repository. Issues are closed as *completed*. The result shows up in the
+  todo right away, and the next sync loads the final state from GitHub.
 - **Your edits are kept**: the note is yours and is never overwritten after
   the import. Only the read-only *From GitHub* section is refreshed. If you
   delete an imported todo, it is remembered and not imported again.
