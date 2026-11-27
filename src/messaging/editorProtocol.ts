@@ -36,7 +36,17 @@ export type ToEditor =
   | { type: "load"; todo: EditorTodo }
   | { type: "images"; images: EditorImage[] }
   | { type: "imageAdded"; image: EditorImage; images: EditorImage[]; token?: string }
-  | { type: "issue"; issue?: IssueMirror; issueImages: EditorImage[] };
+  | { type: "issue"; issue?: IssueMirror; issueImages: EditorImage[] }
+  | { type: "done"; done: boolean }
+  /** Outcome of an issueComment / issueState request for issue `number`. */
+  | {
+      type: "issueActionResult";
+      number: number;
+      ok: boolean;
+      error?: string;
+      /** True when a comment was posted, even if a later step failed. */
+      commentPosted?: boolean;
+    };
 
 /** Messages sent from the editor webview to the extension host. */
 export type FromEditor =
@@ -46,4 +56,14 @@ export type FromEditor =
   | { type: "pickImage" }
   | { type: "removeImage"; name: string }
   | { type: "openImage"; name: string }
-  | { type: "copyScript"; code: string };
+  | { type: "copyScript"; code: string }
+  /** Post a comment on the linked issue or one of its sub-issues. */
+  | { type: "issueComment"; number: number; body: string }
+  /** Close or reopen the linked issue or a sub-issue, optionally commenting first. */
+  | {
+      type: "issueState";
+      number: number;
+      state: "open" | "closed";
+      reason?: "completed" | "not_planned";
+      comment?: string;
+    };

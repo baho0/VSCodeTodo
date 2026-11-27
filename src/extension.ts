@@ -3,13 +3,15 @@ import { TodoStore } from "./storage/TodoStore";
 import { SidebarProvider } from "./views/SidebarProvider";
 import { EditorPanelManager } from "./views/EditorPanel";
 import { IssueSync } from "./sync/IssueSync";
+import { IssueActions } from "./sync/IssueActions";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const store = new TodoStore(context);
   context.subscriptions.push(store);
   await store.init();
 
-  const editors = new EditorPanelManager(context, store);
+  const log = vscode.window.createOutputChannel("VSCode Todo");
+  const editors = new EditorPanelManager(context, store, new IssueActions(store, log));
   const sidebar = new SidebarProvider(context, store, (scope, id) =>
     editors.open(scope, id)
   );
@@ -18,7 +20,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("vscodetodo.addTodo", () => sidebar.promptAdd())
   );
 
-  const log = vscode.window.createOutputChannel("VSCode Todo");
   const issues = new IssueSync(context, store, log);
   context.subscriptions.push(
     log,

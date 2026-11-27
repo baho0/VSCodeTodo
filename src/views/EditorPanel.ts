@@ -4,6 +4,7 @@ import { EditorImage, EditorTodo, FromEditor, ToEditor } from "../messaging/edit
 import { TodoStore } from "../storage/TodoStore";
 import { getAttachmentsDir, getScopeRoot } from "../storage/paths";
 import { getNonce } from "../util/nonce";
+import { IssueActions } from "../sync/IssueActions";
 
 function panelKey(scope: Scope, id: string): string {
   return `${scope}:${id}`;
@@ -46,7 +47,8 @@ export class EditorPanelManager {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly store: TodoStore
+    private readonly store: TodoStore,
+    private readonly actions: IssueActions
   ) {}
 
   open(scope: Scope, id: string): void {
@@ -59,7 +61,7 @@ export class EditorPanelManager {
       existing.reveal();
       return;
     }
-    const panel = new EditorPanel(this.context, this.store, scope, id, () =>
+    const panel = new EditorPanel(this.context, this.store, this.actions, scope, id, () =>
       this.panels.delete(key)
     );
     this.panels.set(key, panel);
@@ -76,10 +78,13 @@ class EditorPanel {
   private lastNote?: string;
   /** `syncedAt` of the issue mirror the webview currently shows. */
   private lastIssueSync?: number;
+  /** Done state the webview currently shows. */
+  private lastDone?: boolean;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly store: TodoStore,
+    private readonly actions: IssueActions,
     private readonly scope: Scope,
     private readonly id: string,
     private readonly onDisposed: () => void
@@ -120,8 +125,15 @@ class EditorPanel {
         // so a later save from this panel does not overwrite it.
         if (current.note !== this.lastNote) {
           this.postLoad();
-        } else if (current.issue?.syncedAt !== this.lastIssueSync) {
+          return;
+        }
+        if (current.issue?.syncedAt !== this.lastIssueSync) {
           this.postIssue(current);
+        }
+        if (current.done !== this.lastDone) {
+          this.lastDone = current.done;
+          const message: ToEditor = { type: "done", done: current.done };
+          void this.panel.webview.postMessage(message);
         }
       },
       undefined,
@@ -151,6 +163,9 @@ class EditorPanel {
         this.selfEditing = true;
         const updated = await this.store.update(this.scope, this.id, message.patch);
         this.selfEditing = false;
+        if (updated && message.patch.done !== undefined) {
+          this.lastDone = updated.done;
+        }
         if (updated && message.patch.note !== undefined) {
           this.lastNote = updated.note;
         }
@@ -184,11 +199,49 @@ class EditorPanel {
       case "openImage":
         this.openImage(message.name);
         break;
+      case "issueComment":
+        await this.issueAction(message.number, async (posted) => {
+          await this.actions.comment(this.scope, this.id, message.number, message.body);
+          posted();
+        });
+        break;
+      case "issueState":
+        await this.issueAction(message.number, async (posted) => {
+          if (message.comment?.trim()) {
+            await this.actions.comment(this.scope, this.id, message.number, message.comment);
+            posted();
+          }
+          await this.actions.setState(
+            this.scope,
+            this.id,
+            message.number,
+            message.state,
+            message.reason
+          );
+        });
+        break;
       case "copyScript":
         await vscode.env.clipboard.writeText(message.code);
         void vscode.window.setStatusBarMessage("Todo: script copied", 2000);
         break;
     }
+  }
+
+  private async issueAction(
+    number: number,
+    run: (commentPosted: () => void) => Promise<void>
+  ): Promise<void> {
+    let commentPosted = false;
+    let result: ToEditor;
+    try {
+      await run(() => (commentPosted = true));
+      result = { type: "issueActionResult", number, ok: true, commentPosted };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      void vscode.window.showErrorMessage(error);
+      result = { type: "issueActionResult", number, ok: false, error, commentPosted };
+    }
+    void this.panel.webview.postMessage(result);
   }
 
   private async pickImage(): Promise<void> {
@@ -248,6 +301,7 @@ class EditorPanel {
     }
     this.lastNote = todo.note;
     this.lastIssueSync = todo.issue?.syncedAt;
+    this.lastDone = todo.done;
     const message: ToEditor = { type: "load", todo: this.toEditorTodo(todo) };
     void this.panel.webview.postMessage(message);
   }
