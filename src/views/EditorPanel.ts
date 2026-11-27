@@ -72,6 +72,8 @@ class EditorPanel {
   private readonly disposables: vscode.Disposable[] = [];
   /** Set while the host itself is writing, to ignore its own change event. */
   private selfEditing = false;
+  /** Note text the webview currently holds, to detect external rewrites. */
+  private lastNote?: string;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -109,8 +111,13 @@ class EditorPanel {
         const current = this.store.getTodo(this.scope, this.id);
         if (!current) {
           this.panel.dispose();
-        } else {
-          this.panel.title = current.title;
+          return;
+        }
+        this.panel.title = current.title;
+        // Content rewritten elsewhere (e.g. issue sync fetched images): reload
+        // so a later save from this panel does not overwrite it.
+        if (current.note !== this.lastNote) {
+          this.postLoad();
         }
       },
       undefined,
@@ -140,6 +147,9 @@ class EditorPanel {
         this.selfEditing = true;
         const updated = await this.store.update(this.scope, this.id, message.patch);
         this.selfEditing = false;
+        if (updated && message.patch.note !== undefined) {
+          this.lastNote = updated.note;
+        }
         if (updated && message.patch.title !== undefined) {
           this.panel.title = updated.title;
         }
@@ -232,6 +242,7 @@ class EditorPanel {
       this.panel.dispose();
       return;
     }
+    this.lastNote = todo.note;
     const message: ToEditor = { type: "load", todo: this.toEditorTodo(todo) };
     void this.panel.webview.postMessage(message);
   }
