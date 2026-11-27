@@ -56,6 +56,8 @@ export const DATA_VERSION = 1;
 export interface NewTodoInput {
   title: string;
   note?: string;
+  /** Attachment file names already saved via `TodoStore.saveAttachment`. */
+  images?: string[];
   source?: IssueSource;
 }
 

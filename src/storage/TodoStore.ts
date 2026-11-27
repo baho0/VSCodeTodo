@@ -87,7 +87,7 @@ export class TodoStore {
         title: input.title.trim() || "Untitled",
         done: false,
         note: input.note ?? "",
-        images: [],
+        images: input.images ? [...input.images] : [],
         scripts: [],
         ...(input.source ? { source: input.source } : {}),
         order: nextOrder + index,
@@ -172,6 +172,26 @@ export class TodoStore {
     todo.images.push(name);
     todo.updatedAt = Date.now();
     await this.persist(scope);
+    return name;
+  }
+
+  /**
+   * Writes an image into the scope's attachments folder without attaching it
+   * to a todo. Returns the stored file name.
+   */
+  async saveAttachment(
+    scope: Scope,
+    bytes: Uint8Array,
+    ext: string
+  ): Promise<string | undefined> {
+    const root = getScopeRoot(this.context, scope);
+    if (!root) {
+      return undefined;
+    }
+    const dir = getAttachmentsDir(root);
+    await vscode.workspace.fs.createDirectory(dir);
+    const name = `${randomUUID()}.${ext}`;
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(dir, name), bytes);
     return name;
   }
 
