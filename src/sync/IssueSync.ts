@@ -6,6 +6,7 @@ import {
   localizeImages,
   LocalizeDeps,
 } from "./issueImages";
+import { buildIssueMirror, issueFingerprint } from "./issueMirror";
 import {
   detectGitHubRepo,
   downloadImage,
@@ -13,6 +14,7 @@ import {
   GitHubClient,
   GitHubError,
   GitHubIssue,
+  issueNumberInRepo,
   parseRepoSlug,
   RepoRef,
   repoSlug,
@@ -178,10 +180,25 @@ export class IssueSync implements vscode.Disposable {
     }
     const imported = new Set(this.context.workspaceState.get<string[]>(IMPORTED_KEY, []));
 
+    // Sub-issues whose parent is also synced are shown inside the parent's
+    // todo instead of becoming todos of their own.
+    const byNumber = new Map(issues.map((i) => [i.number, i]));
+    const childrenOf = new Map<number, GitHubIssue[]>();
+    for (const issue of issues) {
+      const parent = issueNumberInRepo(issue.parent_issue_url, repo);
+      if (parent !== undefined && byNumber.has(parent)) {
+        childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), issue]);
+      }
+    }
+    const isNestedChild = (issue: GitHubIssue) => {
+      const parent = issueNumberInRepo(issue.parent_issue_url, repo);
+      return parent !== undefined && byNumber.has(parent);
+    };
+
     // 1. Import open issues we have never seen before.
     const fresh = issues.filter((issue) => {
       const key = issueKey({ repo: slug, number: issue.number });
-      return !linked.has(key) && !imported.has(key);
+      return !isNestedChild(issue) && !linked.has(key) && !imported.has(key);
     });
     const images = this.imageDeps(session?.accessToken);
     const inputs: NewTodoInput[] = [];
@@ -225,7 +242,50 @@ export class IssueSync implements vscode.Disposable {
       localized++;
     }
 
-    // 3. Complete todos whose issue has been closed.
+    // 3. Refresh comments and sub-issues of open issues that changed.
+    let discussions = 0;
+    for (const todo of this.store.getTodos("workspace")) {
+      if (
+        todo.source?.kind !== "github-issue" ||
+        todo.source.repo.toLowerCase() !== slug.toLowerCase()
+      ) {
+        continue;
+      }
+      const issue = byNumber.get(todo.source.number);
+      if (!issue) {
+        continue; // Closed or filtered out: keep the last mirror.
+      }
+      const fingerprint = issueFingerprint(issue, childrenOf.get(issue.number) ?? []);
+      if (todo.issue?.fingerprint === fingerprint) {
+        continue;
+      }
+      const discard = (names: string[]) => this.store.deleteAttachments("workspace", names);
+      try {
+        const { mirror, staleAssets } = await buildIssueMirror(
+          client,
+          repo,
+          issue,
+          fingerprint,
+          todo.issue,
+          images,
+          discard
+        );
+        if (!this.store.getTodo("workspace", todo.id)) {
+          // Deleted while we were fetching.
+          await discard(Object.values(mirror.assets));
+          continue;
+        }
+        await this.store.update("workspace", todo.id, { issue: mirror });
+        await discard(staleAssets);
+        discussions++;
+      } catch (err) {
+        this.log.appendLine(
+          `[sync] could not load comments of #${issue.number}: ${String(err)}`
+        );
+      }
+    }
+
+    // 4. Complete todos whose issue has been closed.
     let closed = 0;
     if (settings.closeCompleted) {
       const openNumbers = new Set(issues.map((i) => i.number));
@@ -259,6 +319,11 @@ export class IssueSync implements vscode.Disposable {
     }
     if (closed > 0) {
       parts.push(`${closed} closed issue${closed === 1 ? "" : "s"} marked done`);
+    }
+    if (discussions > 0) {
+      parts.push(
+        `comments/sub-issues updated for ${discussions} todo${discussions === 1 ? "" : "s"}`
+      );
     }
     if (localized > 0) {
       parts.push(`images downloaded for ${localized} todo${localized === 1 ? "" : "s"}`);
