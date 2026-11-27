@@ -17,6 +17,8 @@ export interface GitHubIssue {
   number: number;
   title: string;
   body: string | null;
+  /** Rendered body; requested so private image URLs come back pre-signed. */
+  body_html?: string;
   html_url: string;
   state: "open" | "closed";
   labels: Array<{ name: string } | string>;
@@ -105,7 +107,7 @@ export class GitHubClient {
 
   private async request(url: string): Promise<Response> {
     const headers: Record<string, string> = {
-      Accept: "application/vnd.github+json",
+      Accept: "application/vnd.github.full+json",
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "vscodetodo",
     };
@@ -154,6 +156,57 @@ export class GitHubClient {
     );
     return (await res.json()) as GitHubIssue;
   }
+}
+
+export interface DownloadedImage {
+  bytes: Uint8Array;
+  contentType: string;
+}
+
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Downloads an image. Requests to github.com (e.g. `user-attachments` URLs of
+ * private repos) carry the token; the redirect target (a pre-signed storage
+ * URL) is fetched without it, as it must not receive the token.
+ */
+export async function downloadImage(
+  url: string,
+  token?: string
+): Promise<DownloadedImage | undefined> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (target.protocol !== "https:") {
+    return undefined;
+  }
+  let res: Response;
+  if (target.hostname === "github.com" && token) {
+    res = await fetch(target, {
+      headers: { Authorization: `Bearer ${token}`, "User-Agent": "vscodetodo" },
+      redirect: "manual",
+    });
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && location) {
+      res = await fetch(new URL(location, target), {
+        headers: { "User-Agent": "vscodetodo" },
+      });
+    }
+  } else {
+    res = await fetch(target, { headers: { "User-Agent": "vscodetodo" } });
+  }
+  const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (!res.ok || !contentType.startsWith("image/")) {
+    return undefined;
+  }
+  const buffer = await res.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
+    return undefined;
+  }
+  return { bytes: new Uint8Array(buffer), contentType };
 }
 
 function nextLink(header: string | null): string | undefined {
