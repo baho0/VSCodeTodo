@@ -21,6 +21,29 @@ attachments and syntax-highlighted script snippets on every task.
     adds a block and drops a `{{script:<id>}}` tag at the caret; it renders
     inline wherever it appears in the previewed note.
 
+## GitHub issue sync
+
+Open issues of the workspace's GitHub repository are imported automatically
+as **Workspace** todos (title = issue title, note = issue body + link). The
+repo is detected from the git remote (`origin` first).
+
+- Runs on startup and every `syncIntervalMinutes`; the **GitHub** button in
+  the sidebar title (or *Todo: Sync GitHub Issues*) syncs on demand.
+- Uses VS Code's built-in GitHub sign-in. Public repos work without signing
+  in; for private repos a manual sync asks you to sign in.
+- Imported todos show a `#123` badge that opens the issue in the browser.
+- When an issue is closed, its todo is marked done. Deleting an imported todo
+  is remembered, so it is not re-imported.
+
+| Setting                                  | Default | Description                               |
+| ---------------------------------------- | ------- | ----------------------------------------- |
+| `vscodetodo.issues.autoSync`             | `true`  | Sync automatically                        |
+| `vscodetodo.issues.syncIntervalMinutes`  | `10`    | Auto-sync interval                        |
+| `vscodetodo.issues.repository`           | `""`    | `owner/repo` override (empty = detect)    |
+| `vscodetodo.issues.assignedToMeOnly`     | `false` | Only issues assigned to you               |
+| `vscodetodo.issues.labels`               | `[]`    | Only issues with all of these labels      |
+| `vscodetodo.issues.closeCompleted`       | `true`  | Mark todo done when its issue closes      |
+
 ## Usage
 
 1. Open the **Todo** icon in the activity bar.
